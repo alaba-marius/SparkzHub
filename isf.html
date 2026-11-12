@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#d9467e">
+  <title>ISF · Sparkz Hub</title>
+  <meta name="description" content="International Shipping Fee overview per parcel.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="css/styles.css" rel="stylesheet">
+</head>
+<body data-page="isf">
+  <div class="app-shell">
+    <aside class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="sidebar" aria-label="Sidebar"></aside>
+
+    <div class="app-main">
+      <header class="mobile-topbar d-lg-none" id="topbar"></header>
+
+      <main class="app-content">
+        <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
+          <div>
+            <p class="eyebrow">Shipping</p>
+            <h1 class="page-title">International Shipping Fees</h1>
+            <p class="page-subtitle">Review ISF per parcel and track buyer ISF payments.</p>
+          </div>
+          <div style="min-width: 200px">
+            <label for="isfBatch" class="form-label small mb-1">Order Code</label>
+            <select id="isfBatch" class="form-select"></select>
+          </div>
+        </div>
+
+        <div class="placeholder-banner mb-4" role="note">
+          <i class="bi bi-cone-striped" aria-hidden="true"></i>
+          <div>
+            <strong class="d-block">ISF calculations are not set up yet.</strong>
+            Rates and the way ISF is split between buyers haven’t been confirmed, so ISF amounts below are placeholders. Order totals come from the Masterlist.
+          </div>
+        </div>
+
+        <section class="row g-3 mb-4" aria-label="ISF overview">
+          <div class="col-6 col-lg-3">
+            <div class="card-soft stat-card">
+              <p class="stat-label">Buyer entries</p>
+              <p class="stat-value" id="statBuyers">0</p>
+              <p class="stat-note">Active in this parcel</p>
+            </div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <div class="card-soft stat-card">
+              <p class="stat-label">Order value</p>
+              <p class="stat-value" id="statValue">₱0.00</p>
+              <p class="stat-note">Excl. cancelled</p>
+            </div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <div class="card-soft stat-card">
+              <p class="stat-label">ISF total</p>
+              <p class="stat-value is-placeholder">—</p>
+              <p class="stat-note">Awaiting rates</p>
+            </div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <div class="card-soft stat-card">
+              <p class="stat-label">ISF collected</p>
+              <p class="stat-value is-placeholder">—</p>
+              <p class="stat-note">Payment tracking soon</p>
+            </div>
+          </div>
+        </section>
+
+        <div class="row g-4">
+          <div class="col-xl-8">
+            <section class="card-soft overflow-hidden" aria-labelledby="breakdownHeading">
+              <div class="d-flex justify-content-between align-items-center p-3 px-md-4">
+                <h2 class="card-title-sm" id="breakdownHeading">Buyer breakdown · <span id="breakdownCode">—</span></h2>
+                <span class="status-badge status-neutral">Preview</span>
+              </div>
+              <div class="table-responsive">
+                <table class="table table-sz">
+                  <thead>
+                    <tr>
+                      <th scope="col">Buyer</th>
+                      <th scope="col" class="text-end">Items</th>
+                      <th scope="col" class="text-end">Order total</th>
+                      <th scope="col" class="text-end">ISF amount</th>
+                      <th scope="col">ISF payment</th>
+                    </tr>
+                  </thead>
+                  <tbody id="isfRows"></tbody>
+                  <tfoot>
+                    <tr>
+                      <td>Total</td>
+                      <td class="text-end" id="footItems">0</td>
+                      <td class="text-end" id="footValue">₱0.00</td>
+                      <td class="text-end placeholder-value">—</td>
+                      <td></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </section>
+          </div>
+          <div class="col-xl-4 d-flex flex-column gap-3">
+            <section class="card-soft side-card" aria-labelledby="isfTotalsHeading">
+              <h2 class="card-title-sm mb-3" id="isfTotalsHeading">ISF totals</h2>
+              <dl class="row small mb-0 gy-2">
+                <dt class="col-7 fw-semibold text-muted">Parcel weight</dt><dd class="col-5 text-end mb-0 placeholder-value">Not set</dd>
+                <dt class="col-7 fw-semibold text-muted">Forwarder rate</dt><dd class="col-5 text-end mb-0 placeholder-value">Not set</dd>
+                <dt class="col-7 fw-semibold text-muted">Total ISF</dt><dd class="col-5 text-end mb-0 placeholder-value">—</dd>
+              </dl>
+              <a href="settings.html#isf" class="btn btn-soft w-100 mt-3"><i class="bi bi-sliders me-1" aria-hidden="true"></i>Manage ISF rates</a>
+            </section>
+            <section class="card-soft side-card" aria-labelledby="isfPayHeading">
+              <h2 class="card-title-sm mb-3" id="isfPayHeading">ISF payment tracking</h2>
+              <div class="placeholder-panel">
+                <i class="bi bi-receipt" aria-hidden="true"></i>
+                Paid / unpaid ISF per buyer will be tracked here once ISF amounts are confirmed.
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/isf.js"></script>
+</body>
+</html>

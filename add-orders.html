@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#d9467e">
+  <title>Add Orders · Sparkz Hub</title>
+  <meta name="description" content="Record a buyer order into a Sparkz Hub parcel.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="css/styles.css" rel="stylesheet">
+</head>
+<body data-page="add-orders">
+  <div class="app-shell">
+    <aside class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="sidebar" aria-label="Sidebar"></aside>
+
+    <div class="app-main">
+      <header class="mobile-topbar d-lg-none" id="topbar"></header>
+
+      <main class="app-content">
+        <nav aria-label="Breadcrumb" class="mb-2">
+          <a href="index.html" class="small fw-semibold text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to Masterlist</a>
+        </nav>
+        <div class="mb-4">
+          <p class="eyebrow">New entry</p>
+          <h1 class="page-title">Add Orders</h1>
+          <p class="page-subtitle">Record one buyer’s order at a time. Each saved entry joins the parcel shown below.</p>
+        </div>
+
+        <div class="row g-4">
+          <div class="col-xl-8">
+            <section class="card-soft batch-banner" aria-labelledby="currentCodeLabel">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div class="d-flex align-items-center gap-3">
+                  <span class="batch-banner-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
+                  <div>
+                    <p class="eyebrow mb-1" id="currentCodeLabel">Current Order Code</p>
+                    <p class="batch-banner-code" id="currentCode" aria-live="polite">—</p>
+                    <p class="small text-muted mb-0" id="currentCodeMeta"></p>
+                  </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-end gap-2">
+                  <div>
+                    <label for="batchSelect" class="form-label small mb-1">Switch parcel</label>
+                    <select id="batchSelect" class="form-select form-select-sm" style="min-width: 140px"></select>
+                  </div>
+                  <button type="button" class="btn btn-primary" id="newBatchBtn">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add New Order Code
+                  </button>
+                </div>
+              </div>
+              <div class="batch-banner-note">
+                <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+                <span>Every buyer saved here is added to parcel <strong id="noteCode">—</strong>. Adding more buyers or items keeps the same code — only <strong>Add New Order Code</strong> starts a new parcel. Switch parcels to add a pahabol order to an older batch.</span>
+              </div>
+            </section>
+
+            <form id="orderForm" class="mt-4" novalidate>
+              <section class="card-soft form-section" aria-labelledby="buyerHeading">
+                <header class="section-head">
+                  <span class="step" aria-hidden="true">1</span>
+                  <div>
+                    <h2 id="buyerHeading">Buyer information</h2>
+                    <p>Entered once for this buyer entry.</p>
+                  </div>
+                </header>
+                <label class="form-label" for="username">Username <span class="req" aria-hidden="true">*</span></label>
+                <div class="input-group has-validation">
+                  <span class="input-group-text">@</span>
+                  <input type="text" class="form-control" id="username" required autocomplete="off" placeholder="discord username" aria-describedby="usernameHelp">
+                  <div class="invalid-feedback">Enter the buyer’s Discord username.</div>
+                </div>
+                <div class="form-text" id="usernameHelp">Discord username without the @.</div>
+              </section>
+
+              <section class="card-soft form-section" aria-labelledby="productsHeading">
+                <header class="section-head">
+                  <span class="step" aria-hidden="true">2</span>
+                  <div>
+                    <h2 id="productsHeading">Products</h2>
+                    <p>Add each item this buyer is purchasing. Subtotals update automatically.</p>
+                  </div>
+                </header>
+                <div class="product-items" id="products"></div>
+                <button type="button" class="btn btn-dashed w-100 mt-3" id="addItemBtn">
+                  <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add Another Item
+                </button>
+              </section>
+
+              <section class="card-soft form-section" aria-labelledby="detailsHeading">
+                <header class="section-head">
+                  <span class="step" aria-hidden="true">3</span>
+                  <div>
+                    <h2 id="detailsHeading">Buyer order details <span class="scope-tag"><i class="bi bi-person" aria-hidden="true"></i>Whole entry</span></h2>
+                    <p>These apply to the entire buyer entry, not individual products.</p>
+                  </div>
+                </header>
+                <div class="row g-3">
+                  <div class="col-sm-6">
+                    <label class="form-label" for="paymentStatus">Payment Status</label>
+                    <select class="form-select" id="paymentStatus"></select>
+                  </div>
+                  <div class="col-sm-6">
+                    <label class="form-label" for="parcelStatus">Parcel Status</label>
+                    <select class="form-select" id="parcelStatus"></select>
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label" for="remarks">Remarks <span class="text-muted fw-normal">(optional)</span></label>
+                    <textarea class="form-control" id="remarks" rows="3" placeholder="Notes for this buyer, e.g. pahabol, partial payment, special request…"></textarea>
+                  </div>
+                </div>
+              </section>
+
+              <section class="total-card d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3" aria-label="Order total">
+                <div>
+                  <p class="total-label">Total order amount</p>
+                  <p class="total-value" id="orderTotal" aria-live="polite">₱0.00</p>
+                  <p class="total-meta" id="orderMeta">1 item · to parcel —</p>
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg">
+                  <i class="bi bi-check2 me-1" aria-hidden="true"></i>Save Buyer Order
+                </button>
+              </section>
+            </form>
+          </div>
+
+          <aside class="col-xl-4">
+            <div class="side-sticky d-flex flex-column gap-3">
+              <section class="card-soft side-card" aria-labelledby="inParcelHeading">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <h2 class="card-title-sm" id="inParcelHeading">In this parcel</h2>
+                  <span class="status-badge status-neutral" id="inParcelCount">0</span>
+                </div>
+                <div id="parcelBuyers"></div>
+                <div class="d-flex justify-content-between align-items-center pt-3 mt-2 border-top">
+                  <span class="small text-muted">Parcel total <span class="d-block" style="font-size:.72rem">excl. cancelled</span></span>
+                  <strong id="parcelTotal">₱0.00</strong>
+                </div>
+              </section>
+              <section class="card-soft side-card" aria-labelledby="rulesHeading">
+                <h2 class="card-title-sm mb-3" id="rulesHeading">How parcels work</h2>
+                <ul class="rule-list">
+                  <li><i class="bi bi-box-seam" aria-hidden="true"></i><span>One Order Code is one parcel.</span></li>
+                  <li><i class="bi bi-people" aria-hidden="true"></i><span>A parcel can hold many buyers.</span></li>
+                  <li><i class="bi bi-bag" aria-hidden="true"></i><span>A buyer entry can hold many products.</span></li>
+                  <li><i class="bi bi-credit-card" aria-hidden="true"></i><span>Payment, parcel status and remarks apply to the whole entry.</span></li>
+                </ul>
+              </section>
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- New Order Code confirmation -->
+  <div class="modal fade" id="newBatchModal" tabindex="-1" aria-labelledby="newBatchTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-body text-center p-4">
+          <div class="empty-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
+          <h2 class="h5 fw-bold" id="newBatchTitle">Start a new parcel?</h2>
+          <p class="text-muted mb-3">This creates Order Code <strong id="nextCodePreview">—</strong>. New orders will be saved there. Existing entries stay in their current parcels.</p>
+        </div>
+        <div class="modal-footer justify-content-center border-0 pt-0 pb-4">
+          <button type="button" class="btn btn-light-soft px-4" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-primary px-4" id="confirmNewBatch">Create Order Code</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toastContainer"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/add-orders.js"></script>
+</body>
+</html>
