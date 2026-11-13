@@ -35,7 +35,7 @@ Pay via: {payment_methods}
 
 Please send your proof of payment in your ticket. Thank you!`;
 
-  const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}', '{dop}'];
+  const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}', '{dop}', '{fees}'];
 
   /* Default ISF rates for a brand-new sheet when there is no previous sheet to
      copy from: PC is ₱20 per item, every other type is blank (null = no rate
@@ -646,6 +646,20 @@ Please send your proof of payment in your ticket. Thank you!`;
     );
   }
 
+  /* Buyer's ISF (international shipping fee) total from the newest ISF sheet that
+     covers this entry's parcel. Locked sheets use their frozen snapshot. Pure
+     logic over current state — no storage writes, no DOM. */
+  function getBuyerIsfFee(entry) {
+    const entries = state.entries || [];
+    const sheet = (state.isfSheets || []).find((s) => (s.parcelCodes || []).includes(entry.orderCode));
+    if (!sheet) return { status: 'none' };
+    const view = sheet.locked && sheet.snapshot ? sheet.snapshot : computeIsfSheet(sheet, entries);
+    const row = view.rows.find((r) => r.key === normalizeUsername(entry.username));
+    if (!row) return { status: 'none' };
+    if (row.rates.some((rate) => rate.qty > 0 && rate.boxTotal === null)) return { status: 'incomplete' };
+    return { status: 'ok', total: row.total, sheetTitle: sheet.title };
+  }
+
   function formatOrderCode(prefixObj, number = prefixObj.nextNumber) {
     return `${prefixObj.prefix}-${String(number).padStart(prefixObj.padding || 3, '0')}`;
   }
@@ -876,6 +890,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     lockIsfSheet,
     unlockIsfSheet,
     getUnsheetedParcels,
+    getBuyerIsfFee,
     exportBackup,
     importBackup,
     reset,

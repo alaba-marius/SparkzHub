@@ -251,6 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ],
     paymentStatus: 'Paid',
     dop: '2026-11-28',
+    isfFee: 120, // preview only; never stored
   };
   function renderTemplate() {
     document.getElementById('templatePreview').textContent = renderConfirmation(sample, templateInput.value);
