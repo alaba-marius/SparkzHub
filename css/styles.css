@@ -282,8 +282,7 @@ body {
 .link-btn:hover { color: var(--sz-pink-700); text-decoration: underline; }
 
 /* ---------- Batch groups ---------- */
-.batch-card { margin-bottom: 1rem; overflow: hidden; transition: box-shadow .2s; }
-.batch-card:hover { box-shadow: var(--sz-shadow-hover); }
+.batch-card { margin-bottom: 1rem; overflow: hidden; }
 .batch-header {
   display: flex; align-items: center; gap: 0.75rem;
   padding: 0.75rem 1rem 0.75rem 0.75rem;
@@ -331,7 +330,7 @@ body {
 .buyer-row:hover { background: #fdfbfc; }
 .buyer-row.is-cancelled .buyer-products, .buyer-row.is-cancelled .buyer-total-value { opacity: 0.55; }
 .buyer-row.is-cancelled .buyer-total-value { text-decoration: line-through; }
-.buyer-row.is-highlight { animation: highlight 2.4s ease-out; }
+.buyer-row.is-highlight { animation: highlight 0.6s ease-out; }
 @keyframes highlight { 0%, 30% { background: var(--sz-pink-50); } 100% { background: transparent; } }
 
 .cell-name { grid-area: name; display: flex; align-items: center; gap: 0.65rem; min-width: 0; }
