@@ -225,14 +225,26 @@ Please send your proof of payment in your ticket. Thank you!`;
     let sheetsDirty = false;
     sheets.forEach((sheet) => {
       const oldRates = sheet.rates || {};
+      const typeIds = (state.settings.isfTypes || []).map((t) => t.id);
+      /* Only sheets whose rates are still keyed by legacy prefix ids get
+         converted. Type-keyed rates (what the sheet modal saves) must survive
+         a reload untouched — otherwise every non-PC rate is wiped on load. */
+      const isLegacyRates = Object.keys(oldRates).some(
+        (k) => !typeIds.includes(k) && prefixes.some((p) => p.prefix === k));
       const rates = {};
-      (state.settings.isfTypes || []).forEach((type) => { rates[type.id] = null; });
-      /* Convert prefix-keyed rates to type-keyed: pc takes the first non-null
-         prefix rate on the sheet, every other type starts blank. */
-      const firstNonNull = Object.values(oldRates).find((value) => typeof value === 'number');
-      if (firstNonNull !== undefined) rates.pc = firstNonNull;
+      if (isLegacyRates) {
+        typeIds.forEach((id) => { rates[id] = null; });
+        /* pc takes the first non-null legacy prefix rate; everything else blank. */
+        const firstNonNull = Object.values(oldRates).find((value) => typeof value === 'number');
+        if (firstNonNull !== undefined) rates.pc = firstNonNull;
+      } else {
+        Object.keys(oldRates).forEach((k) => { rates[k] = oldRates[k]; }); // keep every saved rate
+        typeIds.forEach((id) => { if (!(id in rates)) rates[id] = null; }); // add keys for new types
+      }
       sheet.rates = rates;
-      /* Rename legacy prefix-keyed qty overrides to the 'pc' type id. */
+      /* Rename legacy prefix-keyed qty overrides to the 'pc' type id. On
+         already-converted sheets the override keys are type ids, so no key
+         matches a prefix and this is a no-op. */
       const rows = sheet.rows || {};
       Object.values(rows).forEach((row) => {
         if (!row.qtyOverrides) return;
@@ -244,16 +256,16 @@ Please send your proof of payment in your ticket. Thank you!`;
           delete row.qtyOverrides[oldKey];
         }
         /* The 'Others' manual amount no longer exists: drop any saved value so
-           unlocked rows stop carrying it. */
+           unlocked rows stop carrying it. Harmless once migrated — converted
+           rows no longer carry an 'others' key. */
         if ('others' in row) { delete row.others; sheetsDirty = true; }
       });
-      /* Locked sheets keep a frozen snapshot. Recompute it under the new model
-         and re-lock, so the sheet stays read-only and its snapshot matches the
-         new columns. The recomputed snapshot drops the removed Others column,
-         so locked totals stay consistent without a separate legacy render path.
-         I chose recompute + re-lock over a separate legacy render path: one
-         code path, no stale snapshot shapes to carry forward. */
-      if (sheet.locked) sheet.snapshot = computeIsfSheet(sheet, entries);
+      /* Locked sheets keep a frozen snapshot. Recompute only when converting a
+         legacy sheet or when the snapshot is missing; a normal reload must not
+         touch a locked sheet's frozen totals. */
+      if (sheet.locked && (isLegacyRates || !sheet.snapshot)) {
+        sheet.snapshot = computeIsfSheet(sheet, entries);
+      }
     });
     state.isfSheets = sheets;
     if (sheetsDirty || batchesDirty) {
