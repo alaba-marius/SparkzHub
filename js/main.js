@@ -186,6 +186,7 @@ const Sparkz = (() => {
       : '—';
     const batch = entry.orderCode ? SparkzStore.getBatch(entry.orderCode) : null;
     const dopIso = entry.dop ?? (batch ? batch.dop : '');
+    const postLink = entry.postLink ?? (batch ? batch.postLink : '');
     const isfFee = entry.isfFee !== undefined
       ? { status: 'ok', total: entry.isfFee } // lets the Settings preview sample supply a fake value
       : SparkzStore.getBuyerIsfFee(entry);
@@ -198,6 +199,7 @@ const Sparkz = (() => {
       '{payment_methods}': paymentMethods,
       '{dop}': dopIso ? SparkzStore.formatDate(dopIso) : 'TBA',
       '{fees}': isfFee.status === 'ok' ? formatPeso(isfFee.total) : 'TBA',
+      '{post_link}': postLink || '(no post link set)',
     };
     let text = template;
     Object.entries(values).forEach(([key, value]) => { text = text.split(key).join(value); });

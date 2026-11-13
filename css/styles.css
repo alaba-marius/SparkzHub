@@ -307,6 +307,8 @@ body {
 .batch-title { display: flex; flex-direction: column; min-width: 0; }
 .batch-code { font-weight: 600; font-size: 1.05rem; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .batch-meta { font-size: 0.8rem; color: var(--sz-muted); }
+.batch-meta .batch-post-link { color: var(--sz-muted); text-decoration: none; margin-left: 0.35rem; }
+.batch-meta .batch-post-link:hover { color: var(--sz-pink-600); }
 .batch-stats { display: flex; align-items: center; gap: 1.25rem; margin-right: 0.5rem; }
 .mini-stat { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
 .mini-stat-label { font-size: 0.68rem; font-weight: 600; color: #a2969c; }
@@ -506,10 +508,12 @@ body {
   width: 14rem;
   max-width: 100%;
 }
+.oc-dop .oc-field-link { flex: 1 1 24rem; min-width: 0; }
+.oc-dop .oc-field-link .form-control { width: 100%; }
 .oc-dop .oc-hint {
-  grid-column: auto;
+  flex: 0 0 100%;
   white-space: normal;
-  margin: 0 0 0.6rem;
+  margin: 0;
 }
 @media (max-width: 575.98px) {
   .oc-dop .form-control { width: 100%; }

@@ -251,6 +251,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ],
     paymentStatus: 'Paid',
     dop: '2026-11-28',
+    postLink: 'https://discord.com/channels/123456789012345678/123456789012345678/123456789012345678', // preview only; never stored
     isfFee: 120, // preview only; never stored
   };
   function renderTemplate() {

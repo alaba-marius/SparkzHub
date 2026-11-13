@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const remarks = document.getElementById('remarks');
   const batchSelect = document.getElementById('batchSelect');
   const parcelDop = document.getElementById('parcelDop');
+  const parcelLink = document.getElementById('parcelLink');
   const parcelDopHint = document.getElementById('parcelDopHint');
   const orderTotal = document.getElementById('orderTotal');
   const orderMeta = document.getElementById('orderMeta');
@@ -46,10 +47,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const batch = code ? SparkzStore.getBatch(code) : null;
     const dop = batch ? batch.dop : '';
+    const postLink = batch ? batch.postLink : '';
     parcelDop.disabled = !hasParcel;
     parcelDop.value = dop;
+    parcelLink.disabled = !hasParcel;
+    parcelLink.value = postLink;
     parcelDopHint.textContent = hasParcel
-      ? `Applies to every buyer in ${escapeHtml(code)}. Shown in Copy OC.`
+      ? `Applies to every buyer in ${escapeHtml(code)}. Both are used in Copy OC.`
       : '';
 
     document.getElementById('inParcelCount').textContent = entries.length;
@@ -144,6 +148,28 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast(`DoP for ${escapeHtml(code)} set to ${formatDate(event.target.value)}.`);
     } else {
       showToast(`DoP cleared for ${escapeHtml(code)}.`);
+    }
+  });
+
+  parcelLink.addEventListener('input', () => {
+    parcelLink.classList.remove('is-invalid');
+  });
+
+  parcelLink.addEventListener('change', (event) => {
+    const code = SparkzStore.getCurrentBatch();
+    if (!code) return;
+    const value = event.target.value.trim();
+    event.target.value = value;
+    if (!SparkzStore.setBatchPostLink(code, value)) {
+      parcelLink.classList.add('is-invalid');
+      showToast(`Invalid Discord post link for ${escapeHtml(code)}.`, { variant: 'danger' });
+      return;
+    }
+    parcelLink.classList.remove('is-invalid');
+    if (value) {
+      showToast(`Post link saved for ${escapeHtml(code)}.`);
+    } else {
+      showToast(`Post link cleared for ${escapeHtml(code)}.`);
     }
   });
 

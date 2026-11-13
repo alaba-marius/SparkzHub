@@ -1,7 +1,7 @@
 /* Sparkz Hub — mock data store (frontend prototype, persisted to localStorage) */
 const SparkzStore = (() => {
   const STORAGE_KEY = 'sparkz-hub:v1';
-  const STORE_VERSION = 8; // Parcel DoP (payment deadline) stored on each batch
+  const STORE_VERSION = 9; // Parcel DoP and Discord post link stored on each batch
 
   const PAYMENT_STATUSES = ['Pending', 'Paid', 'Cancelled'];
   const PARCEL_STATUSES = ['Secured', 'Arrived in KR', 'Arrived in CN', 'Arrived in JP', 'Arrived in PH'];
@@ -35,7 +35,7 @@ Pay via: {payment_methods}
 
 Please send your proof of payment in your ticket. Thank you!`;
 
-  const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}', '{dop}', '{fees}'];
+  const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}', '{dop}', '{fees}', '{post_link}'];
 
   /* Default ISF rates for a brand-new sheet when there is no previous sheet to
      copy from: PC is ₱20 per item, every other type is blank (null = no rate
@@ -219,6 +219,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     let batchesDirty = false;
     batches.forEach((b) => {
       if (b.dop === undefined) { b.dop = ''; batchesDirty = true; }
+      if (b.postLink === undefined) { b.postLink = ''; batchesDirty = true; }
     });
     const sheets = Array.isArray(state.isfSheets) ? state.isfSheets : [];
     let sheetsDirty = false;
@@ -696,7 +697,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     const prefix = state.settings.prefixes.find((p) => p.prefix === prefixKey);
     const number = parseInt(String(code).split('-').pop(), 10);
     if (!Number.isFinite(number) || number < 1) return null;
-    state.batches.push({ code, prefix: prefixKey, createdAt: Date.now(), dop: '' });
+    state.batches.push({ code, prefix: prefixKey, createdAt: Date.now(), dop: '', postLink: '' });
     prefix.nextNumber = number + 1;
     state.currentBatch = code;
     persist();
@@ -722,6 +723,22 @@ Please send your proof of payment in your ticket. Thank you!`;
     if (!batch) return false;
     if (dop !== '' && !isIsoDate(dop)) return false;
     batch.dop = dop;
+    persist();
+    return true;
+  }
+
+  /* Validate a Discord product-post link: https://discord.com/channels/<server>/<channel>/<message>
+     (ptb/canary and app subdomains also allowed). '' clears the link. */
+  const POST_LINK_RE = /^https:\/\/((ptb\.|canary\.)?discord(app)?\.com)\/channels\/(\d+|@me)\/\d+\/\d+\/?$/;
+
+  /* Set a parcel's Discord product-post link: '' or a Discord message URL.
+     Returns false for an unknown parcel or a non-Discord URL. */
+  function setBatchPostLink(code, url) {
+    const batch = state.batches.find((b) => b.code === code);
+    if (!batch) return false;
+    const value = String(url ?? '').trim();
+    if (value !== '' && !POST_LINK_RE.test(value)) return false;
+    batch.postLink = value;
     persist();
     return true;
   }
@@ -873,6 +890,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     createBatch,
     setCurrentBatch,
     setBatchDop,
+    setBatchPostLink,
     addEntry,
     updateEntry,
     deleteEntry,

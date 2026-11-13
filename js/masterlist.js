@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const collapsed = new Set();
   const params = new URLSearchParams(window.location.search);
   let highlightId = params.get('highlight');
+  const DISCORD_LINK = /^https:\/\/((ptb\.|canary\.)?discord(app)?\.com)\/channels\/(\d+|@me)\/\d+\/\d+\/?$/;
 
   function populateFilters() {
     const codes = SparkzStore.getBatches().map((b) => b.code);
@@ -118,8 +119,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const matchLabel = filtersActive() && entries.length !== allInBatch.length ? ` · ${entries.length} shown` : '';
     const batch = SparkzStore.getBatch(code);
     const dop = batch ? batch.dop : '';
+    const postLink = batch ? batch.postLink : '';
     const todayIso = new Date().toISOString().slice(0, 10);
     const overdue = Boolean(dop && dop < todayIso && allInBatch.some((e) => e.paymentStatus === 'Pending'));
+    const postLinkLink = postLink && DISCORD_LINK.test(postLink)
+      ? `<a href="${escapeHtml(postLink)}" target="_blank" rel="noopener noreferrer" aria-label="Open product post for ${escapeHtml(code)}" class="batch-post-link" title="${escapeHtml(postLink)}"><i class="bi bi-link-45deg" aria-hidden="true"></i></a> `
+      : '';
 
     const body = entries.length
       ? `<div class="buyer-list">
@@ -139,7 +144,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="batch-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
             <span class="batch-title">
               <span class="batch-code">${escapeHtml(code)}</span>
-              <span class="batch-meta">${buyersLabel} · ${items} item${items === 1 ? '' : 's'}${matchLabel}${dop ? ` · DoP ${formatDate(dop)}${overdue ? ' <span class="status-badge batch-overdue">Overdue</span>' : ''}` : ''}</span>
+              <span class="batch-meta">${postLinkLink}${buyersLabel} · ${items} item${items === 1 ? '' : 's'}${matchLabel}${dop ? ` · DoP ${formatDate(dop)}${overdue ? ' <span class="status-badge batch-overdue">Overdue</span>' : ''}` : ''}</span>
             </span>
           </button>
           <div class="batch-stats d-none d-md-flex">
@@ -329,9 +334,22 @@ document.addEventListener('DOMContentLoaded', () => {
   function copyOc(id) {
     const entry = SparkzStore.getEntry(id);
     if (!entry) return;
+    const settings = SparkzStore.getSettings() || {};
+    const template = settings.confirmationTemplate || SparkzStore.DEFAULT_TEMPLATE;
+    const batch = entry.orderCode ? SparkzStore.getBatch(entry.orderCode) : null;
+    const postLink = entry.postLink ?? (batch ? batch.postLink : '');
+    const dop = entry.dop ?? (batch ? batch.dop : '');
+    const missing = [];
+    if (template.includes('{post_link}') && !postLink) missing.push('post link');
+    if (template.includes('{dop}') && !dop) missing.push('DoP');
     const message = renderConfirmation(entry);
     copyText(message).then(
-      () => showToast(`Order confirmation for <strong>@${escapeHtml(entry.username)}</strong> copied.`),
+      () => {
+        showToast(`Order confirmation for <strong>@${escapeHtml(entry.username)}</strong> copied.`);
+        if (missing.length) {
+          showToast(`Copied, but ${escapeHtml(entry.orderCode)} has no ${missing.join(' / ')} set.`, { variant: 'warning' });
+        }
+      },
       () => showToast(`Failed to copy order confirmation for <strong>@${escapeHtml(entry.username)}</strong>.`, { variant: 'danger' }),
     );
   }
