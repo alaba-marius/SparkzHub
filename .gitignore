@@ -1,8 +1,2 @@
-# dependencies
-/node_modules
-
-# production
-/build
-
-# env files
-.env*
+# tests files
+/tests
