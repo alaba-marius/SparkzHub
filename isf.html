@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#d9467e">
   <title>ISF · Sparkz Hub</title>
-  <meta name="description" content="International Shipping Fee overview per parcel.">
+  <meta name="description" content="Bill buyers per parcel and track ISF payments.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -21,113 +21,171 @@
       <header class="mobile-topbar d-lg-none" id="topbar"></header>
 
       <main class="app-content">
+        <!-- Header: left = eyebrow/title/subtitle, right = sheet select + new sheet + actions (md+ one line; wraps on phones) -->
         <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-4">
           <div>
             <p class="eyebrow">Shipping</p>
             <h1 class="page-title">International Shipping Fees</h1>
-            <p class="page-subtitle">Review ISF per parcel and track buyer ISF payments.</p>
+            <p class="page-subtitle">Bill buyers per parcel and track ISF payments.</p>
           </div>
-          <div style="min-width: 200px">
-            <label for="isfBatch" class="form-label small mb-1">Order Code</label>
-            <select id="isfBatch" class="form-select"></select>
-          </div>
-        </div>
-
-        <div class="placeholder-banner mb-4" role="note">
-          <i class="bi bi-info-circle" aria-hidden="true"></i>
-          <div>
-            <strong class="d-block">ISF calculations aren't configured yet.</strong>
-            This page lists the buyers and items that will be billed, so the layout is ready once rates are defined in <a href="settings.html#isf">Settings → ISF Rates</a>.
-          </div>
-        </div>
-
-        <section class="row g-3 mb-4" aria-label="ISF overview">
-          <div class="col-12 col-sm-6 col-lg-3">
-            <div class="card-soft stat-card">
-              <p class="stat-label">Parcels</p>
-              <p class="stat-value" id="statParcels">0</p>
-              <p class="stat-note" id="statParcelsNote">Across all Order Codes</p>
+          <div class="d-flex flex-wrap align-items-end gap-2">
+            <select id="isfSheet" class="form-select isf-header-select" aria-label="ISF sheet"></select>
+            <button type="button" class="btn btn-primary text-nowrap" id="newSheet"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New ISF sheet</button>
+            <div class="dropdown">
+              <button type="button" class="btn btn-light-soft" id="isfMenu" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Sheet actions"><i class="bi bi-three-dots-vertical"></i></button>
+              <ul class="dropdown-menu dropdown-menu-end" id="isfMenuList" aria-labelledby="isfMenu"></ul>
             </div>
           </div>
-          <div class="col-12 col-sm-6 col-lg-3">
-            <div class="card-soft stat-card">
+        </div>
+
+        <!-- Sheet title + meta -->
+        <div id="isfSheetView" class="d-none">
+          <div class="mb-3">
+            <h2 id="isfSheetTitle" class="h5 fw-bold mb-1"></h2>
+            <p id="isfSheetMeta" class="text-muted small mb-0"></p>
+          </div>
+          <div id="isfNoteAlert" class="placeholder-banner mb-3 d-none"></div>
+
+          <!-- Parcels on this sheet -->
+          <div id="isfParcelsSection" class="mb-4">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="isfParcelChips"></div>
+            <button type="button" class="btn btn-link p-0 text-decoration-none small" id="isfEditParcels"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit parcels</button>
+          </div>
+
+          <!-- Unsheeted parcels banner -->
+          <div class="mb-4" id="isfUnsheetedBanner" style="background:#fff8f9;border:1px solid #f6d3d9;color:#8a3434;border-radius:10px;padding:1rem" role="alert" hidden>
+            <i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>
+            <span id="isfUnsheetedText">These parcels aren’t on any ISF sheet.</span>
+            <div id="isfUnsheetedButtons" class="mt-2 d-flex flex-wrap gap-2"></div>
+          </div>
+
+          <!-- Stat cards -->
+          <div class="isf-stats" aria-label="ISF totals" role="region">
+            <div class="stat-card card-soft">
               <p class="stat-label">Buyers to bill</p>
               <p class="stat-value" id="statBuyers">0</p>
-              <p class="stat-note" id="statBuyersNote">0 items in total</p>
+              <p class="stat-note">in the selected parcels</p>
             </div>
-          </div>
-          <div class="col-12 col-sm-6 col-lg-3">
-            <div class="card-soft stat-card">
+            <div class="stat-card card-soft">
+              <p class="stat-label">Total PCs</p>
+              <p class="stat-value" id="statPCs">0</p>
+              <p class="stat-note">per-piece items</p>
+            </div>
+            <div class="stat-card card-soft">
               <p class="stat-label">Total ISF</p>
-              <p class="stat-value is-placeholder" id="statTotalIsf">₱ —</p>
-              <p class="stat-note">Pending ISF rates</p>
+              <p class="stat-value" id="statTotalIsf">₱0.00</p>
+              <p class="stat-note">all rows</p>
             </div>
-          </div>
-          <div class="col-12 col-sm-6 col-lg-3">
-            <div class="card-soft stat-card">
+            <div class="stat-card card-soft">
               <p class="stat-label">ISF collected</p>
-              <p class="stat-value is-placeholder" id="statCollectedIsf">₱ —</p>
-              <p class="stat-note">Payment tracking coming soon</p>
+              <p class="stat-value" id="statCollectedIsf">₱0.00</p>
+              <p class="stat-note">rows with status Paid</p>
+            </div>
+            <div class="stat-card card-soft">
+              <p class="stat-label">Outstanding</p>
+              <p class="stat-value" id="statOutstandingIsf">₱0.00</p>
+              <p class="stat-note">total minus collected</p>
             </div>
           </div>
-        </section>
 
-        <div class="row g-4">
-          <div class="col-xl-8">
-            <section class="card-soft overflow-hidden" aria-labelledby="breakdownHeading">
-              <div class="d-flex justify-content-between align-items-start p-3 px-md-4">
-                <div>
-                  <h2 class="card-title-sm" id="breakdownHeading">Buyer breakdown · <span id="breakdownCode">—</span></h2>
-                  <span class="text-muted small" id="breakdownNote">Cancelled entries excluded</span>
-                </div>
-                <span class="status-badge status-neutral">Preview</span>
+          <!-- Missing-rate warning (shown when a billed type has no rate) -->
+          <div id="isfMissingRatesAlert" class="mb-3 d-none" role="alert" style="background:#fdf6e3;border:1px solid #e3d59a;color:#8a6d00;border-radius:8px;padding:.75rem 1rem"></div>
+
+          <!-- Buyers table -->
+          <section class="card-soft isf-buyers">
+            <div class="d-flex justify-content-between align-items-end mb-3">
+              <div>
+                <h2 class="card-title-sm mb-0">Buyers</h2>
+                <p class="text-muted small mb-0" id="isfBuyersCount">0 buyers</p>
               </div>
-              <div class="table-responsive">
-                <table class="table table-sz">
-                  <thead>
-                    <tr>
-                      <th scope="col">Buyer</th>
-                      <th scope="col" class="text-end">Items</th>
-                      <th scope="col" class="text-end">Order total</th>
-                      <th scope="col">Order Code</th>
-                      <th scope="col">Parcel status</th>
-                      <th scope="col" class="text-end">ISF amount</th>
-                      <th scope="col" class="text-end">ISF payment</th>
-                    </tr>
-                  </thead>
-                  <tbody id="isfRows"></tbody>
-                  <tfoot>
-                    <tr>
-                      <td>ISF totals</td>
-                      <td class="text-end" id="footItems">0</td>
-                      <td class="text-end fw-semibold" id="footValue">₱ —</td>
-                      <td colspan="4" class="text-end" id="footPaid">0 of 0 paid</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </section>
-          </div>
-          <div class="col-xl-4 d-flex flex-column gap-3">
-            <section class="card-soft side-card" aria-labelledby="isfTotalsHeading">
-              <h2 class="card-title-sm mb-3" id="isfTotalsHeading">ISF totals</h2>
-              <dl class="row small mb-0 gy-2">
-                <dt class="col-7 fw-semibold text-muted">Parcel weight</dt><dd class="col-5 text-end mb-0 placeholder-value">Not set</dd>
-                <dt class="col-7 fw-semibold text-muted">Forwarder rate</dt><dd class="col-5 text-end mb-0 placeholder-value">Not set</dd>
-                <dt class="col-7 fw-semibold text-muted">Total ISF</dt><dd class="col-5 text-end mb-0 placeholder-value">—</dd>
-              </dl>
-              <a href="settings.html#isf" class="btn btn-soft w-100 mt-3"><i class="bi bi-sliders me-1" aria-hidden="true"></i>Manage ISF rates</a>
-            </section>
-            <section class="card-soft side-card" aria-labelledby="isfPayHeading">
-              <h2 class="card-title-sm mb-3" id="isfPayHeading">ISF payment tracking</h2>
-              <div class="placeholder-panel">
-                <i class="bi bi-receipt" aria-hidden="true"></i>
-                Paid / unpaid ISF per buyer will be tracked here once ISF amounts are confirmed.
-              </div>
-            </section>
-          </div>
+            </div>
+            <div class="table-responsive" id="isfTableWrap">
+              <table class="table table-sz" id="isfTable" style="min-width: 56rem">
+                <thead id="isfThead"></thead>
+                <tbody id="isfRows"></tbody>
+                <tfoot id="isfTfoot"></tfoot>
+              </table>
+            </div>
+            <div class="empty-state d-none" id="isfEmptySheet">
+              <div class="empty-icon" aria-hidden="true"><i class="bi bi-people"></i></div>
+              <h2 class="h5 fw-bold">No buyers in the selected parcels</h2>
+              <p class="text-muted mb-3">Non-cancelled entries in these parcels will show here.</p>
+            </div>
+          </section>
+        </div>
+
+        <!-- Empty state: no sheets yet -->
+        <div class="empty-state" id="isfEmptyNoSheets">
+          <div class="empty-icon" aria-hidden="true"><i class="bi bi-airplane"></i></div>
+          <h2 class="h5 fw-bold">No ISF sheets yet</h2>
+          <p class="text-muted mb-3">Create an ISF sheet to start billing buyers for a shipment.</p>
+          <button type="button" class="btn btn-primary" id="newSheetFromEmpty">New ISF sheet</button>
         </div>
       </main>
+    </div>
+  </div>
+
+  <!-- New / Edit ISF sheet -->
+  <div class="modal fade" id="isfSheetModal" tabindex="-1" aria-labelledby="isfSheetModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+      <form class="modal-content" id="isfSheetForm" novalidate>
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title" id="isfSheetModalLabel">New ISF sheet</h2>
+            <p class="small text-muted mb-0">One row per buyer across the selected parcels.</p>
+          </div>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <input type="hidden" id="isfSheetId">
+          <div class="row g-3">
+            <div class="col-md-8">
+              <label class="form-label" for="isfSheetTitleInput">Title <span class="req" aria-hidden="true">*</span></label>
+              <input class="form-control" id="isfSheetTitleInput" required>
+              <div class="invalid-feedback">Enter a title.</div>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label" for="isfSheetDop">DOP</label>
+              <input type="date" class="form-control" id="isfSheetDop">
+            </div>
+          </div>
+          <label class="form-label mt-3">Parcels <span class="text-muted fw-normal">(at least one)</span></label>
+          <div class="d-flex align-items-start gap-2">
+            <button type="button" class="btn btn-light-soft dropdown-toggle" id="isfParcelToggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Select parcels">Select parcels</button>
+            <div class="dropdown-menu p-2" id="isfSheetParcels" aria-labelledby="isfParcelToggle" data-bs-auto-close="outside"></div>
+          </div>
+          <div id="isfModalParcelChips" class="d-flex flex-wrap gap-1 mb-2"></div>
+          <div class="invalid-feedback mt-2 d-none" id="isfParcelError">Select at least one parcel.</div>
+          <label class="form-label mt-3">ISF rates per item type</label>
+          <div id="isfSheetRates" class="row g-2 g-md-3 mb-3"></div>
+          <p class="form-text mt-2">Leave blank if the proxy decides the amount, then type it in Others.</p>
+          <div class="invalid-feedback mt-2 d-none" id="isfRateError">Rates must be zero or positive numbers.</div>
+          <label class="form-label mt-3">Note <span class="text-muted fw-normal">(optional)</span></label>
+          <textarea class="form-control" id="isfSheetNote" rows="3" placeholder="e.g. Not all items are included since some arrival pictures are incomplete…"></textarea>
+          <p class="form-text mt-2">Shown in an info alert at the top of the sheet.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light-soft px-4" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary px-4" id="isfSheetSave">Save sheet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm delete -->
+  <div class="modal fade" id="isfConfirmModal" tabindex="-1" aria-labelledby="isfConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-body text-center p-4">
+          <div class="empty-icon" style="background:#fdecee;color:#c0344a" aria-hidden="true"><i class="bi bi-trash3"></i></div>
+          <h2 class="h5 fw-bold" id="isfConfirmModalLabel">Delete sheet?</h2>
+          <p class="text-muted mb-0" id="isfConfirmBody">This cannot be undone.</p>
+        </div>
+        <div class="modal-footer justify-content-center border-0 pt-0 pb-4">
+          <button type="button" class="btn btn-light-soft px-4" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-danger px-4" id="isfConfirmAction">Delete sheet</button>
+        </div>
+      </div>
     </div>
   </div>
 

@@ -34,7 +34,6 @@
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#account"><i class="bi bi-person" aria-hidden="true"></i>Account & Profile</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#order-codes"><i class="bi bi-upc-scan" aria-hidden="true"></i>Order Codes</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#payments"><i class="bi bi-wallet2" aria-hidden="true"></i>Payment</a></li>
-                <li class="nav-item"><a class="nav-link text-nowrap" href="#isf"><i class="bi bi-airplane" aria-hidden="true"></i>ISF Rates</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#template"><i class="bi bi-chat-square-text" aria-hidden="true"></i>Order Confirmation</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#data"><i class="bi bi-database" aria-hidden="true"></i>Data & Backup</a></li>
               </ul>
@@ -85,7 +84,7 @@
                   <div class="cell">Next number</div>
                   <div class="cell">Preview</div>
                   <div class="cell">Default</div>
-                  <div class="cell">Remove</div>
+                  <div class="cell"></div>
                 </div>
               </div>
               <button type="button" class="btn btn-dashed" id="addPrefix"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add prefix</button>
@@ -107,26 +106,6 @@
               <p class="form-text mt-2">Shown to buyers in order confirmations.</p>
               <div class="settings-footer">
                 <button type="button" class="btn btn-primary px-4" id="savePayments">Save payment settings</button>
-              </div>
-            </section>
-
-            <!-- ISF -->
-            <section class="card-soft settings-section" id="isf" aria-labelledby="isfHeading">
-              <div class="settings-section-head">
-                <span class="settings-icon" aria-hidden="true"><i class="bi bi-airplane"></i></span>
-                <div><h2 id="isfHeading">ISF Rates</h2><p>Record shipping fee rates per route. Rates aren’t applied to orders yet.</p></div>
-              </div>
-              <div class="table-responsive border rounded-3">
-                <table class="table table-sz">
-                  <thead>
-                    <tr><th scope="col">Route</th><th scope="col">Rate</th><th scope="col">Unit</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
-                  </thead>
-                  <tbody id="isfRates"></tbody>
-                </table>
-              </div>
-              <button type="button" class="btn btn-dashed w-100 mt-3" id="addRate"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add rate</button>
-              <div class="settings-footer">
-                <button type="button" class="btn btn-primary px-4" id="saveIsf">Save ISF rates</button>
               </div>
             </section>
 
@@ -190,8 +169,8 @@
                       <div class="fw-semibold">Upload backup file</div>
                       <div class="small text-muted">Replaces all current data with the backed-up file</div>
                     </div>
-                    <input type="file" class="form-control" id="importBackupFile" accept=".json">
                   </div>
+                  <input type="file" class="form-control mt-2" id="importBackupFile" accept=".json">
                 </div>
                 <div class="col-md-6">
                   <div class="method-row h-100">

@@ -82,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="cell"><label class="form-label visually-hidden">Label</label><input class="form-control form-control-sm" data-field="label" value="${escapeHtml(p.label)}"></div>
         <div class="cell"><label class="form-label visually-hidden">Next number</label><input type="number" class="form-control form-control-sm" data-field="nextNumber" min="1" value="${p.nextNumber}"></div>
         <div class="cell"><label class="form-label visually-hidden">Preview</label><input class="form-control form-control-sm prefix-preview" data-field="preview" readonly value="${escapeHtml(draftPreview(p))}"></div>
-        <div class="cell"><div class="form-check"><input class="form-check-input" type="radio" name="defaultPrefix" data-field="default" value="${escapeHtml(p.prefix)}"${isDefault ? ' checked' : ''}><label class="form-check-label visually-hidden">Set as default prefix</label></div></div>
+        <div class="cell"><div class="form-check"><input class="form-check-input" type="radio" name="defaultPrefix" data-field="default" value="${escapeHtml(p.prefix)}"${isDefault ? ' checked' : ''}><label class="form-check-label">Default</label></div></div>
         <div class="cell text-end"><button type="button" class="btn btn-icon btn-icon-danger" data-remove aria-label="Remove prefix ${escapeHtml(p.prefix)}"><i class="bi bi-trash3" aria-hidden="true"></i></button></div>
       </div>`;
   }
@@ -238,69 +238,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   document.getElementById('savePayments').addEventListener('click', savePayments);
   renderMethods();
-
-  /* ---------- ISF rates ---------- */
-  const ratesBody = document.getElementById('isfRates');
-  let rates = (settings.isfRates || []).map((r) => ({ ...r, rate: r.rate == null ? '' : String(r.rate) }));
-
-  function renderRates() {
-    ratesBody.innerHTML = rates.map((r, i) => `
-      <tr data-index="${i}">
-        <td><label class="visually-hidden" for="route-${i}">Route</label><input class="form-control form-control-sm" id="route-${i}" data-field="route" value="${escapeHtml(r.route)}" placeholder="Route"></td>
-        <td style="min-width:130px"><label class="visually-hidden" for="rate-${i}">Rate</label>
-          <div class="input-group input-group-sm"><span class="input-group-text">₱</span><input type="number" min="0" step="0.01" class="form-control" id="rate-${i}" data-field="rate" value="${r.rate}" placeholder="Not set"></div>
-        </td>
-        <td style="min-width:120px"><label class="visually-hidden" for="unit-${i}">Unit</label>
-          <select class="form-select form-select-sm" id="unit-${i}" data-field="unit">
-            ${['per kg', 'per item', 'per parcel'].map((u) => `<option${u === r.unit ? ' selected' : ''}>${escapeHtml(u)}</option>`).join('')}
-          </select>
-        </td>
-        <td class="text-end"><button type="button" class="btn btn-icon btn-icon-danger" data-remove-rate aria-label="Remove rate"><i class="bi bi-trash3" aria-hidden="true"></i></button></td>
-      </tr>`).join('');
-  }
-
-  ratesBody.addEventListener('input', (event) => {
-    const input = event.target.closest('[data-field]');
-    if (!input) return;
-    const r = rates[Number(input.closest('tr').dataset.index)];
-    r[input.dataset.field] = input.dataset.field === 'rate' ? input.value.trim() : input.value.trim();
-  });
-
-  document.getElementById('addRate').addEventListener('click', () => {
-    rates.push({ id: `isf-${Date.now()}`, route: '', rate: '', unit: 'per kg' });
-    renderRates();
-    const last = ratesBody.lastElementChild;
-    last?.querySelector('input[data-field="route"]').focus();
-  });
-  ratesBody.addEventListener('click', (event) => {
-    const btn = event.target.closest('[data-remove-rate]');
-    if (!btn) return;
-    rates.splice(Number(btn.closest('tr').dataset.index), 1);
-    renderRates();
-  });
-
-  document.getElementById('saveIsf').addEventListener('click', () => {
-    const next = [];
-    let invalid = false;
-    [...ratesBody.querySelectorAll('tr')].forEach((row, i) => {
-      const route = row.querySelector('[data-field="route"]').value.trim();
-      if (!route) return; // rows without a route are ignored
-      const rateInput = row.querySelector('[data-field="rate"]');
-      const rateRaw = rateInput.value.trim();
-      const rate = rateRaw === '' ? null : Number(rateRaw);
-      if (rateRaw !== '' && (!Number.isFinite(rate) || rate < 0)) invalid = true;
-      next.push({ id: rates[i]?.id || `isf-${Date.now()}`, route, rate, unit: row.querySelector('[data-field="unit"]').value });
-    });
-    if (invalid) {
-      showToast('ISF rate must be 0 or more.', { variant: 'danger' });
-      return;
-    }
-    rates = next;
-    SparkzStore.updateSettings({ isfRates: rates });
-    renderRates();
-    showToast('ISF rates saved.');
-  });
-  renderRates();
 
   /* ---------- Order confirmation template ---------- */
   const templateInput = document.getElementById('templateInput');

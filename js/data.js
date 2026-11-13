@@ -1,23 +1,28 @@
 /* Sparkz Hub — mock data store (frontend prototype, persisted to localStorage) */
 const SparkzStore = (() => {
   const STORAGE_KEY = 'sparkz-hub:v1';
-  const STORE_VERSION = 3;
+  const STORE_VERSION = 7; // ISF rates keyed by item type instead of parcel prefix
 
   const PAYMENT_STATUSES = ['Pending', 'Paid', 'Cancelled'];
   const PARCEL_STATUSES = ['Secured', 'Arrived in KR', 'Arrived in CN', 'Arrived in JP', 'Arrived in PH'];
+  const ISF_STATUSES = ['Pending', 'OC Sent', 'Paid'];
 
-  /* Defaults for the settings keys added in Phase 1. Old saved data gets these
-     keys merged in on load, without touching existing entries, batches or prefixes. */
+  /* Managed ISF item types. Built-in types cannot be renamed or deleted;
+     custom types created by the user get id custom-<timestamp>. */
+  const DEFAULT_ISF_TYPES = [
+    { id: 'pc', label: 'PC', builtin: true },
+    { id: 'album', label: 'Album', builtin: true },
+    { id: 'standee', label: 'Standee', builtin: true },
+    { id: 'wappen', label: 'Wappen', builtin: true },
+  ];
+
+  /* Defaults for the settings keys. Old saved data gets these keys merged in on
+     load, without touching existing entries, batches or prefixes. ISF rates no
+     longer live here — they live on each ISF sheet (sheet.rates). */
   const DEFAULT_PAYMENT_METHODS = [
     { id: 'pm-1', name: 'GCash', accountName: 'Sparkz Hub', accountNumber: '0917 •••• 482', enabled: true },
     { id: 'pm-2', name: 'Maya', accountName: 'Sparkz Hub', accountNumber: '0998 •••• 115', enabled: true },
     { id: 'pm-3', name: 'BPI', accountName: 'S. Hub Trading', accountNumber: '•••• •••• 2031', enabled: false },
-  ];
-
-  const DEFAULT_ISF_RATES = [
-    { id: 'isf-1', route: 'Korea → Philippines', rate: '', unit: 'per kg' },
-    { id: 'isf-2', route: 'China → Philippines', rate: '', unit: 'per kg' },
-    { id: 'isf-3', route: 'Japan → Philippines', rate: '', unit: 'per kg' },
   ];
 
   const DEFAULT_PAYMENT_INSTRUCTIONS = 'Please send your proof of payment in your ticket.';
@@ -38,12 +43,28 @@ Please send your proof of payment in your ticket. Thank you!`;
 
   const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}'];
 
+  /* Default ISF rates for a brand-new sheet when there is no previous sheet to
+     copy from: PC is ₱20 per item, every other type is blank (null = the proxy
+     decides, amount typed in Others on the sheet). Keyed by ISF type id. */
+  const defaultSheetRates = () => {
+    const rates = {};
+    (state.settings.isfTypes || DEFAULT_ISF_TYPES).forEach((type) => {
+      rates[type.id] = type.id === 'pc' ? 20 : null;
+    });
+    return rates;
+  };
+
   const clone = (value) => JSON.parse(JSON.stringify(value));
+  const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+  const today = () => new Date().toISOString().slice(0, 10);
 
   function seed() {
     const now = Date.now();
     let counter = 0;
-    const item = (name, qty, price, description = '') => ({ name, qty, price, description });
+    /* isfType: one of the configured ISF type ids (pc = regular pieces;
+       album/standee/wappen = priced by hand in Others). Legacy 'other' is
+       migrated to 'album' — see migrate(). */
+    const item = (name, qty, price, isfType = 'pc', description = '') => ({ name, qty, price, isfType, description });
     const entry = (orderCode, username, items, paymentStatus, parcelStatus, remarks = '') => {
       counter += 1;
       return {
@@ -74,8 +95,8 @@ Please send your proof of payment in your ticket. Thank you!`;
         },
         paymentMethods: [...DEFAULT_PAYMENT_METHODS],
         paymentInstructions: DEFAULT_PAYMENT_INSTRUCTIONS,
-        isfRates: [...DEFAULT_ISF_RATES],
         confirmationTemplate: DEFAULT_TEMPLATE,
+        isfTypes: [...DEFAULT_ISF_TYPES],
         autoBackup: false,
       },
       batches: [
@@ -86,29 +107,36 @@ Please send your proof of payment in your ticket. Thank you!`;
       currentBatch: 'KR2-003',
       entries: [
         entry('KR2-001', 'seoyeon', [
-          item('Seoyeon Lovelu Sweater Wink', 1, 248, 'Size M, wink print'),
-          item('Lovelu Pink Keyring', 2, 124),
+          item('Seoyeon Lovelu Sweater Wink', 1, 248, 'pc', 'Size M, wink print'),
+          item('Lovelu Pink Keyring', 2, 124, 'album'),
         ], 'Paid', 'Secured'),
-        entry('KR2-001', 'minji', [item('NewJeans Photocard Set', 1, 250, 'Random 5 pcs')], 'Pending', 'Secured'),
-        entry('KR2-001', 'jisoo', [item('Blackpink Born Pink Album', 2, 400, 'Standard ver.')], 'Paid', 'Arrived in PH'),
+        entry('KR2-001', 'minji', [item('NewJeans Photocard Set', 1, 250, 'pc', 'Random 5 pcs')], 'Pending', 'Secured'),
+        entry('KR2-001', 'jisoo', [item('Blackpink Born Pink Album', 2, 400, 'album', 'Standard ver.')], 'Paid', 'Arrived in PH'),
         entry('KR2-001', 'haerin', [
-          item('Haerin Plush Keychain', 1, 320),
-          item('Lightstick Pouch', 1, 180, 'Pastel pink'),
+          item('Haerin Plush Keychain', 1, 320, 'pc'),
+          item('Lightstick Pouch', 1, 180, 'pc', 'Pastel pink'),
         ], 'Paid', 'Secured'),
 
-        entry('KR2-002', 'yuna', [item('Wonyoung Selca Photocard', 3, 85)], 'Pending', 'Arrived in KR'),
-        entry('KR2-002', 'chaewon', [item('Le Sserafim Season’s Greetings 2027', 1, 1450)], 'Paid', 'Arrived in KR'),
-        entry('KR2-002', 'daniela', [item('Fansign Lucky Draw Set', 1, 560)], 'Cancelled', 'Arrived in KR', 'Buyer backed out — slot reopened.'),
-        entry('KR2-002', 'hanni', [item('Mini Album (Weverse ver.)', 2, 520)], 'Pending', 'Arrived in KR'),
+        entry('KR2-002', 'yuna', [item('Wonyoung Selca Photocard', 3, 85, 'pc')], 'Pending', 'Arrived in KR'),
+        entry('KR2-002', 'chaewon', [item('Le Sserafim Season’s Greetings 2027', 1, 1450, 'pc')], 'Paid', 'Arrived in KR'),
+        entry('KR2-002', 'daniela', [item('Fansign Lucky Draw Set', 1, 560, 'album')], 'Cancelled', 'Arrived in KR', 'Buyer backed out — slot reopened.'),
+        entry('KR2-002', 'hanni', [item('Mini Album (Weverse ver.)', 2, 520, 'album')], 'Pending', 'Arrived in KR'),
 
-        entry('KR2-003', 'wonyoung', [item('IVE Switch Album', 1, 690, 'Photobook ver.')], 'Paid', 'Secured'),
-        entry('KR2-003', 'karina', [item('aespa Armageddon Poster', 2, 150)], 'Pending', 'Secured', 'Pahabol — added after first cutoff.'),
+        entry('KR2-003', 'wonyoung', [item('IVE Switch Album', 1, 690, 'album', 'Photobook ver.')], 'Paid', 'Secured'),
+        entry('KR2-003', 'karina', [item('aespa Armageddon Poster', 2, 150, 'album')], 'Pending', 'Secured', 'Pahabol — added after first cutoff.'),
         entry('KR2-003', 'sakura', [
-          item('Hologram Photocard', 4, 60),
-          item('Toploader Set', 1, 95, 'Clear, 10 pcs'),
+          item('Hologram Photocard', 4, 60, 'pc'),
+          item('Toploader Set', 1, 95, 'pc', 'Clear, 10 pcs'),
         ], 'Paid', 'Secured'),
       ],
+      isfSheets: [],
     };
+  }
+
+  /* Normalize a buyer username for grouping: trimmed, leading @ removed, lowercased.
+     The display name comes from the buyer's first entry (see computeIsfSheet). */
+  function normalizeUsername(username) {
+    return String(username ?? '').trim().replace(/^@+/, '').toLowerCase();
   }
 
   /* Move old single-prefix saved data to the multiple-prefix model without losing entries. */
@@ -153,6 +181,37 @@ Please send your proof of payment in your ticket. Thank you!`;
     return state;
   }
 
+  /* Convert old settings.isfRates rows (either the pre-Phase-2 {id, route, rate, unit}
+     shape or the Phase-2 {id, prefix, short, mode, rate} shape) into a
+     { [prefix]: rate | null } map, then remove settings.isfRates so rates live
+     only on sheets. Returns the prefix→rate map. */
+  function migrateIsfRates(state) {
+    const s = state.settings || {};
+    const rates = s.isfRates;
+    const map = {};
+    if (Array.isArray(rates)) {
+      rates.forEach((r) => {
+        let prefix;
+        let rate = null;
+        if (r.prefix !== undefined) {
+          prefix = r.prefix;
+          rate = r.mode === 'per_piece' ? round2(Number(r.rate) || 0) : null;
+        } else if (r.route) {
+          const text = String(r.route || '').toLowerCase();
+          if (text.includes('korea')) prefix = 'KR2';
+          else if (text.includes('china')) prefix = 'CN2';
+          else if (text.includes('japan')) prefix = 'JP2';
+          const unit = String(r.unit || '').toLowerCase();
+          rate = unit === 'per kg' || unit === 'per item' || unit === 'per parcel'
+            ? round2(Number(r.rate) || 0) : null;
+        }
+        if (prefix) map[prefix] = rate;
+      });
+    }
+    delete s.isfRates;
+    return map;
+  }
+
   /* Merge settings keys that older saved data is missing, without touching
      existing entries, batches or prefixes; bump the stored version when anything changed. */
   function mergeSettingsDefaults(state) {
@@ -173,7 +232,55 @@ Please send your proof of payment in your ticket. Thank you!`;
   }
 
   function migrate(state) {
-    return mergeSettingsDefaults(migrateLegacyPrefixes(state));
+    state = migrateLegacyPrefixes(state);
+    migrateIsfRates(state); // deletes settings.isfRates; rates now live only on sheets
+    /* Make sure settings.isfTypes exists (old backups lack it) before computing
+       default sheet rates. */
+    if (!Array.isArray(state.settings.isfTypes) || !state.settings.isfTypes.length) {
+      state.settings.isfTypes = clone(DEFAULT_ISF_TYPES);
+    }
+    const prefixes = (state.settings && state.settings.prefixes) || [];
+    const entries = Array.isArray(state.entries) ? state.entries : [];
+    /* Normalize legacy item types before anything recomputes sheet snapshots. */
+    entries.forEach((e) => {
+      (e.items || []).forEach((i) => {
+        if (i.isfType === 'other') i.isfType = 'album';
+        if (i.isfType === undefined) i.isfType = 'pc';
+      });
+    });
+    const sheets = Array.isArray(state.isfSheets) ? state.isfSheets : [];
+    sheets.forEach((sheet) => {
+      const oldRates = sheet.rates || {};
+      const rates = {};
+      (state.settings.isfTypes || []).forEach((type) => { rates[type.id] = null; });
+      /* Convert prefix-keyed rates to type-keyed: pc takes the first non-null
+         prefix rate on the sheet, every other type starts blank. */
+      const firstNonNull = Object.values(oldRates).find((value) => typeof value === 'number');
+      if (firstNonNull !== undefined) rates.pc = firstNonNull;
+      sheet.rates = rates;
+      /* Rename legacy prefix-keyed qty overrides to the 'pc' type id. */
+      const rows = sheet.rows || {};
+      Object.values(rows).forEach((row) => {
+        if (!row.qtyOverrides) return;
+        const oldKey = Object.keys(row.qtyOverrides).find((key) =>
+          prefixes.some((p) => p.prefix === key),
+        );
+        if (oldKey !== undefined) {
+          row.qtyOverrides.pc = row.qtyOverrides[oldKey];
+          delete row.qtyOverrides[oldKey];
+        }
+      });
+      /* Locked sheets keep a frozen snapshot in the old (prefix-keyed) shape.
+         Recompute it under the new model and re-lock, so the sheet stays
+         read-only and its snapshot matches the new columns. I chose recompute
+         + re-lock over a separate legacy render path: one code path, no stale
+         snapshot shapes to carry forward. */
+      if (sheet.locked) sheet.snapshot = computeIsfSheet(sheet, entries);
+    });
+    state.isfSheets = sheets;
+    state = mergeSettingsDefaults(state);
+    if (!Array.isArray(state.isfSheets)) state.isfSheets = [];
+    return state;
   }
 
   function load() {
@@ -198,6 +305,301 @@ Please send your proof of payment in your ticket. Thank you!`;
 
   const entryTotal = (entry) => entry.items.reduce((sum, i) => sum + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
   const itemCount = (entry) => entry.items.reduce((sum, i) => sum + (Number(i.qty) || 0), 0);
+
+  /* ---------- ISF sheets ---------- */
+
+  /* Pure calculation: no storage access, no DOM. Uses the sheet's own rates
+     (sheet.rates, keyed by ISF type id). For each buyer with at least one
+     non-cancelled entry in the sheet's parcels, builds one row: a qty column
+     and a total column per item type that actually appears in those entries,
+     ordered by getIsfTypes() and honoring qty overrides keyed by type id.
+     total = qty × rate, or '—' when the type has no rate. Keeps the Others,
+     Remarks, Status and row-total columns. */
+  function computeIsfSheet(sheet, entries) {
+    const types = (state.settings.isfTypes || []).filter((type) =>
+      entries.some(
+        (e) =>
+          e.paymentStatus !== 'Cancelled' &&
+          sheet && sheet.parcelCodes && sheet.parcelCodes.includes(e.orderCode) &&
+          e.items.some((i) => i.isfType === type.id),
+      ),
+    );
+    const rates = (sheet && sheet.rates) || {};
+
+    const byUser = new Map();
+    entries.forEach((e) => {
+      if (e.paymentStatus === 'Cancelled') return;
+      if (!sheet || !(sheet.parcelCodes || []).includes(e.orderCode)) return;
+      const key = normalizeUsername(e.username);
+      let group = byUser.get(key);
+      if (!group) {
+        group = { username: e.username, entries: [] };
+        byUser.set(key, group);
+      }
+      group.entries.push(e);
+    });
+
+    const rows = [];
+    const byType = {};
+    types.forEach((type) => { byType[type.id] = { qty: 0, boxTotal: 0 }; });
+
+    let othersTotal = 0;
+    let grandTotal = 0;
+    let paidTotal = 0;
+
+    byUser.forEach((group, key) => {
+      const persisted = (sheet && sheet.rows && sheet.rows[key]) || {};
+      const overrides = persisted.qtyOverrides || {};
+      const rateRows = [];
+      let rateSubtotal = 0;
+
+      types.forEach((type) => {
+        const rateValue = rates[type.id];
+        const hasRate = typeof rateValue === 'number';
+        let qty = 0;
+        let overridden = false;
+
+        if (Object.prototype.hasOwnProperty.call(overrides, type.id)) {
+          const v = Number(overrides[type.id]);
+          if (Number.isFinite(v) && v >= 0) {
+            qty = v;
+            overridden = true;
+          }
+        }
+        if (!overridden) {
+          qty = group.entries.reduce(
+            (sum, e) =>
+              sum +
+              e.items
+                .filter((i) => i.isfType === type.id)
+                .reduce((s, i) => s + (Number(i.qty || 0)), 0),
+            0,
+          );
+        }
+
+        const boxTotal = hasRate ? round2(qty * Number(rateValue)) : null;
+        if (boxTotal !== null) {
+          rateSubtotal += boxTotal;
+          byType[type.id].boxTotal += boxTotal;
+        }
+        byType[type.id].qty += qty;
+
+        rateRows.push({ type: type.id, label: type.label, qty, boxTotal, overridden });
+      });
+
+      const others = round2(Number(persisted.others) || 0);
+      const remarks = String(persisted.remarks || '');
+      const status = persisted.status || 'Pending';
+      const total = round2(rateSubtotal + others);
+
+      othersTotal += others;
+      grandTotal += total;
+      if (status === 'Paid') paidTotal += total;
+
+      rows.push({
+        key,
+        username: group.username,
+        rates: rateRows,
+        others,
+        remarks,
+        status,
+        rateSubtotal: round2(rateSubtotal),
+        total,
+      });
+    });
+
+    rows.sort((a, b) => a.username.toLowerCase().localeCompare(b.username.toLowerCase(), undefined, { sensitivity: 'base' }));
+
+    const missingRates = types
+      .filter((type) => byType[type.id].qty > 0 && typeof rates[type.id] !== 'number')
+      .map((type) => ({ label: type.label, qty: Math.round(byType[type.id].qty) }));
+
+    Object.values(byType).forEach((t) => {
+      t.qty = Math.round(t.qty);
+      t.boxTotal = round2(t.boxTotal);
+    });
+
+    return {
+      types,
+      rows,
+      totals: {
+        byType,
+        othersTotal: round2(othersTotal),
+        grandTotal: round2(grandTotal),
+        paidTotal: round2(paidTotal),
+        outstanding: round2(grandTotal - paidTotal),
+        buyerCount: rows.length,
+        missingRates,
+      },
+    };
+  }
+
+  /* ---------- Managed ISF types ---------- */
+
+  function getIsfTypes() {
+    return clone(state.settings.isfTypes || []);
+  }
+
+  function addIsfType(label) {
+    const name = String(label || '').trim();
+    if (!name) return { ok: false, error: 'required' };
+    const types = state.settings.isfTypes || [];
+    if (types.some((t) => t.label.toLowerCase() === name.toLowerCase())) {
+      return { ok: false, error: 'duplicate', name };
+    }
+    const type = { id: `custom-${Date.now()}`, label: name, builtin: false };
+    types.push(type);
+    persist();
+    return { ok: true, type: clone(type) };
+  }
+
+  function deleteIsfType(id) {
+    const types = state.settings.isfTypes || [];
+    const type = types.find((t) => t.id === id);
+    if (!type) return { ok: false, error: 'ISF type not found.' };
+    if (type.builtin) return { ok: false, error: 'Built-in types cannot be deleted.' };
+    let count = 0;
+    (state.entries || []).forEach((e) => {
+      (e.items || []).forEach((i) => { if (i.isfType === id) { i.isfType = 'pc'; count += 1; } });
+    });
+    state.settings.isfTypes = types.filter((t) => t.id !== id);
+    /* Remove the type's rate from every sheet. Billed items were reassigned to
+       'pc' above, so unlocked sheets recompute on next render; locked sheets
+       keep their frozen snapshot until unlocked. */
+    (state.isfSheets || []).forEach((sheet) => {
+      if (sheet.rates) delete sheet.rates[id];
+    });
+    persist();
+    return { ok: true, count, label: type.label };
+  }
+
+  function getIsfSheets() {
+    return clone(state.isfSheets);
+  }
+
+  function getIsfSheet(id) {
+    const sheet = state.isfSheets.find((s) => s.id === id);
+    return sheet ? clone(sheet) : null;
+  }
+
+  function createIsfSheet({ title, dop, parcelCodes, note, rates } = {}) {
+    const lastSheet = (state.isfSheets || [])[0]; // newest first (unshift)
+    const types = state.settings.isfTypes || DEFAULT_ISF_TYPES;
+    const defaults = defaultSheetRates();
+    const ensureKeys = (rateMap) => {
+      types.forEach((type) => { if (!(type.id in rateMap)) rateMap[type.id] = null; });
+      return rateMap;
+    };
+    let sheetRates;
+    if (rates !== undefined) {
+      sheetRates = ensureKeys(clone(rates)); // passed in from the sheet modal
+    } else if (lastSheet && lastSheet.rates) {
+      /* New sheets prefill from the most recent sheet's rates. Types missing
+         from that sheet start blank (null = billed by hand in Others). */
+      sheetRates = ensureKeys(clone(lastSheet.rates));
+    } else {
+      sheetRates = defaults; // PC defaults to ₱20, everything else blank
+    }
+    const sheet = {
+      id: `isf-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+      title: String(title || `ISF sheet ${today()}`).trim() || `ISF sheet ${today()}`,
+      dop: String(dop || ''),
+      parcelCodes: Array.isArray(parcelCodes) ? parcelCodes.slice() : [],
+      note: String(note || ''),
+      createdAt: Date.now(),
+      locked: false,
+      snapshot: null,
+      rows: {},
+      rates: sheetRates,
+    };
+    state.isfSheets.unshift(sheet); // newest first
+    persist();
+    return clone(sheet);
+  }
+
+  function updateIsfSheet(id, partial) {
+    const sheet = state.isfSheets.find((s) => s.id === id);
+    if (!sheet) return null;
+    if (partial.title !== undefined) sheet.title = String(partial.title).trim() || sheet.title;
+    if (partial.dop !== undefined) sheet.dop = String(partial.dop || '');
+    if (partial.note !== undefined) sheet.note = String(partial.note || '');
+    if (partial.parcelCodes !== undefined) sheet.parcelCodes = Array.isArray(partial.parcelCodes) ? partial.parcelCodes.slice() : [];
+    if (partial.rates !== undefined) sheet.rates = clone(partial.rates);
+    // Existing row data is intentionally kept when the parcel list changes.
+    persist();
+    return clone(sheet);
+  }
+
+  function deleteIsfSheet(id) {
+    const before = state.isfSheets.length;
+    state.isfSheets = state.isfSheets.filter((s) => s.id !== id);
+    if (state.isfSheets.length !== before) persist();
+    return state.isfSheets.length !== before;
+  }
+
+  /* Merge partial fields into one buyer's row on the sheet. qtyOverrides values of
+     null/undefined remove that prefix's override (reset to live calculation). */
+  function setIsfRow(id, username, partial) {
+    const sheet = state.isfSheets.find((s) => s.id === id);
+    if (!sheet) return null;
+    const key = normalizeUsername(username);
+    if (!sheet.rows[key]) sheet.rows[key] = { qtyOverrides: {}, others: 0, remarks: '', status: 'Pending' };
+    const row = sheet.rows[key];
+    for (const [field, value] of Object.entries(partial || {})) {
+      if (field === 'qtyOverrides') {
+        row.qtyOverrides = { ...row.qtyOverrides, ...value };
+        for (const [k, v] of Object.entries(row.qtyOverrides)) {
+          if (v == null) delete row.qtyOverrides[k];
+        }
+      } else {
+        row[field] = value;
+      }
+    }
+    persist();
+    return clone(row);
+  }
+
+  /* Set one ISF type's rate on a sheet. '' / null → blank (null). Rejects
+     negatives and non-finite values. Returns the updated sheet clone or null. */
+  function setIsfRate(sheetId, typeId, value) {
+    const sheet = state.isfSheets.find((s) => s.id === sheetId);
+    if (!sheet) return null;
+    if (!sheet.rates) sheet.rates = {};
+    const num = value === '' || value === null || value === undefined ? null : Number(value);
+    if (num !== null && (!Number.isFinite(num) || num < 0)) return null;
+    sheet.rates[typeId] = num;
+    persist();
+    return clone(sheet);
+  }
+
+  function lockIsfSheet(id) {
+    const sheet = state.isfSheets.find((s) => s.id === id);
+    if (!sheet || sheet.locked) return false;
+    const entries = (state.entries || []).filter((e) => (sheet.parcelCodes || []).includes(e.orderCode) && e.paymentStatus !== 'Cancelled');
+    sheet.snapshot = computeIsfSheet(sheet, entries);
+    sheet.locked = true;
+    persist();
+    return true;
+  }
+
+  function unlockIsfSheet(id) {
+    const sheet = state.isfSheets.find((s) => s.id === id);
+    if (!sheet || !sheet.locked) return false;
+    sheet.snapshot = null;
+    sheet.locked = false;
+    persist();
+    return true;
+  }
+
+  /* Parcels (batches) that have at least one non-cancelled entry and are not
+     on any ISF sheet yet. */
+  function getUnsheetedParcels() {
+    const sheeted = new Set();
+    (state.isfSheets || []).forEach((s) => (s.parcelCodes || []).forEach((c) => sheeted.add(c)));
+    return (state.batches || []).filter(
+      (b) => !sheeted.has(b.code) && (state.entries || []).some((e) => e.orderCode === b.code && e.paymentStatus !== 'Cancelled'),
+    );
+  }
 
   function formatOrderCode(prefixObj, number = prefixObj.nextNumber) {
     return `${prefixObj.prefix}-${String(number).padStart(prefixObj.padding || 3, '0')}`;
@@ -251,7 +653,7 @@ Please send your proof of payment in your ticket. Thank you!`;
       id: `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       orderCode: data.orderCode,
       username: data.username,
-      items: data.items,
+      items: (data.items || []).map((i) => ({ ...i, isfType: i.isfType === undefined ? 'pc' : i.isfType })),
       paymentStatus: data.paymentStatus,
       parcelStatus: data.parcelStatus,
       remarks: data.remarks || '',
@@ -267,7 +669,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     const entry = state.entries.find((e) => e.id === id);
     if (!entry) return null;
     entry.username = data.username;
-    entry.items = data.items;
+    entry.items = (data.items || []).map((i) => ({ ...i, isfType: i.isfType === undefined ? 'pc' : i.isfType }));
     entry.paymentStatus = data.paymentStatus;
     entry.parcelStatus = data.parcelStatus;
     entry.remarks = data.remarks || '';
@@ -324,6 +726,7 @@ Please send your proof of payment in your ticket. Thank you!`;
         entries: clone(state.entries),
         batches: clone(state.batches),
         settings: clone(state.settings),
+        isfSheets: clone(state.isfSheets),
         currentBatch: state.currentBatch,
       },
     };
@@ -347,8 +750,9 @@ Please send your proof of payment in your ticket. Thank you!`;
         batches: clone(data.batches),
         settings: clone(data.settings),
         currentBatch: data.currentBatch,
+        isfSheets: Array.isArray(data.isfSheets) ? clone(data.isfSheets) : [],
       };
-      state.settings.version = Number(backup.version);
+      migrate(state);
       persist();
       return { ok: true };
     } catch (error) {
@@ -364,10 +768,13 @@ Please send your proof of payment in your ticket. Thank you!`;
   return {
     PAYMENT_STATUSES,
     PARCEL_STATUSES,
+    ISF_STATUSES,
     DEFAULT_TEMPLATE,
     TEMPLATE_PLACEHOLDERS,
     entryTotal,
     itemCount,
+    computeIsfSheet,
+    normalizeUsername,
     getEntries: () => clone(state.entries),
     getEntry: (id) => clone(state.entries.find((e) => e.id === id) || null),
     getBatches: () => clone(state.batches),
@@ -375,6 +782,9 @@ Please send your proof of payment in your ticket. Thank you!`;
     getSettings: () => clone(state.settings),
     getPrefixes,
     getDefaultPrefix,
+    getIsfTypes,
+    addIsfType,
+    deleteIsfType,
     formatOrderCode,
     previewCode,
     createBatch,
@@ -386,6 +796,16 @@ Please send your proof of payment in your ticket. Thank you!`;
     savePrefixes,
     setDefaultPrefix,
     moveEntry,
+    getIsfSheets,
+    getIsfSheet,
+    createIsfSheet,
+    updateIsfSheet,
+    deleteIsfSheet,
+    setIsfRow,
+    setIsfRate,
+    lockIsfSheet,
+    unlockIsfSheet,
+    getUnsheetedParcels,
     exportBackup,
     importBackup,
     reset,

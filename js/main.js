@@ -45,6 +45,16 @@ const Sparkz = (() => {
     select.innerHTML = html.join('');
   }
 
+  /* ISF type <option>s from the managed list, plus an action to add a custom type. */
+  function isfTypeSelectHtml(selected = 'pc') {
+    let html = '';
+    SparkzStore.getIsfTypes().forEach((t) => {
+      html += `<option value="${escapeHtml(t.id)}"${t.id === selected ? ' selected' : ''}>${escapeHtml(t.label)}</option>`;
+    });
+    html += `<option value="__add__">+ Add custom…</option>`;
+    return html;
+  }
+
   function renderShell() {
     const page = document.body.dataset.page;
     const sidebar = document.getElementById('sidebar');
@@ -158,7 +168,9 @@ const Sparkz = (() => {
       });
       container.addEventListener('click', (event) => {
         const button = event.target.closest('[data-action="remove-item"]');
-        if (button) this.remove(button.closest('.product-item'));
+        if (button) { this.remove(button.closest('.product-item')); return; }
+        const manage = event.target.closest('[data-action="manage-isf-types"]');
+        if (manage) { event.preventDefault(); openIsfManageModal(manage); }
       });
     }
 
@@ -195,12 +207,17 @@ const Sparkz = (() => {
             <input type="text" class="form-control" id="${id}-name" data-field="name" required placeholder="e.g. Seoyeon Lovelu Sweater Wink">
             <div class="invalid-feedback">Enter the item name.</div>
           </div>
-          <div class="col-6 col-md-3">
+          <div class="col-6 col-md-2">
             <label class="form-label" for="${id}-qty">Quantity <span class="req" aria-hidden="true">*</span></label>
             <input type="number" class="form-control" id="${id}-qty" data-field="qty" required min="1" step="1" inputmode="numeric" placeholder="1">
             <div class="invalid-feedback">At least 1.</div>
           </div>
-          <div class="col-6 col-md-4">
+          <div class="col-6 col-md-2">
+            <label class="form-label" for="${id}-isfType">ISF type</label>
+            <select class="form-select form-select-sm" id="${id}-isfType" data-field="isfType">${isfTypeSelectHtml(item.isfType)}</select>
+            <a href="#" class="d-block mt-1 link-btn" data-action="manage-isf-types" title="Manage ISF types">Manage types</a>
+          </div>
+          <div class="col-6 col-md-3">
             <label class="form-label" for="${id}-price">Price <span class="req" aria-hidden="true">*</span></label>
             <div class="input-group has-validation">
               <span class="input-group-text">₱</span>
@@ -209,7 +226,7 @@ const Sparkz = (() => {
             </div>
           </div>
           <div class="col-12 col-md-5">
-            <span class="form-label d-block">Subtotal</span>
+            <label class="form-label">Subtotal</label>
             <div class="subtotal-box">
               <span class="subtotal-formula" data-formula>0 × ₱0.00</span>
               <span class="subtotal-value" data-subtotal>₱0.00</span>
@@ -221,9 +238,17 @@ const Sparkz = (() => {
       row.querySelector('[data-field="name"]').value = item.name || '';
       row.querySelector('[data-field="qty"]').value = item.qty ?? 1;
       row.querySelector('[data-field="price"]').value = item.price ?? '';
+      const isfSelect = row.querySelector('[data-field="isfType"]');
+      const wantedIsf = item.isfType ?? 'pc';
+      isfSelect.value = wantedIsf;
+      if (isfSelect.value !== wantedIsf) isfSelect.value = 'pc'; // saved type no longer exists: fall back to PC
 
       this.container.appendChild(row);
       this.refresh();
+      isfSelect.addEventListener('change', (event) => {
+        if (event.target.value === '__add__') { openAddIsfTypeModal(event.target); return; }
+        event.target.dataset.prev = event.target.value;
+      });
       if (focus) row.querySelector('[data-field="name"]').focus();
     }
 
@@ -243,6 +268,7 @@ const Sparkz = (() => {
         name: row.querySelector('[data-field="name"]').value.trim(),
         qty: parseInt(row.querySelector('[data-field="qty"]').value, 10) || 0,
         price: Math.round((parseFloat(row.querySelector('[data-field="price"]').value) || 0) * 100) / 100,
+        isfType: row.querySelector('[data-field="isfType"]').value === '__add__' ? 'pc' : row.querySelector('[data-field="isfType"]').value,
       }));
     }
 
@@ -267,6 +293,229 @@ const Sparkz = (() => {
       });
       this.onChange(this.total(), rows.length);
     }
+  }
+
+  /* ---------- Shared modals for ISF type management ---------- */
+
+  let isfAddModalEl = null;
+  let isfManageModalEl = null;
+  let confirmModalEl = null;
+  let isfAddTarget = null; // the <select> that triggered "Add custom…"
+
+  /* Generic confirm modal (same pattern as the Settings page). Each modal is a
+     direct child of <body>, and the .modal element itself (not a wrapper) is
+     passed to bootstrap.Modal. `target` is the element that opened the confirm;
+     when it lives inside another modal (the masterlist edit modal) that parent
+     is hidden while the confirm is open and re-shown when it closes, so
+     Bootstrap's modal-open/backdrop state stays consistent. */
+  function showConfirm({ title, body, label = 'Continue', target, onConfirm }) {
+    ensureConfirmModal();
+    document.getElementById('szConfirmModalLabel').textContent = title;
+    document.getElementById('szConfirmModalBody').innerHTML = body;
+    const btn = document.getElementById('szConfirmModalAction');
+    btn.textContent = label;
+    const parent = target ? target.closest('.modal') : null;
+    const parentModal = parent ? bootstrap.Modal.getInstance(parent) : null;
+    if (parentModal) parentModal.hide();
+    const modal = bootstrap.Modal.getInstance(confirmModalEl) || new bootstrap.Modal(confirmModalEl);
+    btn.onclick = (event) => {
+      event.preventDefault();
+      modal.hide();
+      if (parentModal) parentModal.show();
+      onConfirm();
+    };
+    modal.show();
+  }
+
+  function ensureConfirmModal() {
+    if (confirmModalEl) return;
+    confirmModalEl = document.createElement('div');
+    confirmModalEl.className = 'modal fade';
+    confirmModalEl.id = 'szConfirmModal';
+    confirmModalEl.setAttribute('tabindex', '-1');
+    confirmModalEl.setAttribute('aria-labelledby', 'szConfirmModalLabel');
+    confirmModalEl.setAttribute('aria-hidden', 'true');
+    confirmModalEl.innerHTML = `
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="szConfirmModalLabel">Confirm</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body" id="szConfirmModalBody"></div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light-soft" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-danger" id="szConfirmModalAction">Continue</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(confirmModalEl);
+  }
+
+  function ensureIsfAddModal() {
+    if (isfAddModalEl) return isfAddModalEl;
+    isfAddModalEl = document.createElement('div');
+    isfAddModalEl.className = 'modal fade';
+    isfAddModalEl.id = 'isfAddModal';
+    isfAddModalEl.setAttribute('tabindex', '-1');
+    isfAddModalEl.setAttribute('aria-labelledby', 'isfAddModalLabel');
+    isfAddModalEl.setAttribute('aria-hidden', 'true');
+    isfAddModalEl.innerHTML = `
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="isfAddModalLabel">Add ISF type</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body">
+            <input type="text" class="form-control" id="isfAddInput" placeholder="e.g. Photocard">
+            <div class="invalid-feedback d-none" id="isfAddError">Type name is required.</div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light-soft" data-bs-dismiss="modal">Cancel</button>
+            <button type="button" class="btn btn-primary" id="isfAddSave">Add type</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(isfAddModalEl);
+    const input = isfAddModalEl.querySelector('#isfAddInput');
+    const error = isfAddModalEl.querySelector('#isfAddError');
+    isfAddModalEl.querySelector('#isfAddSave').addEventListener('click', () => {
+      const name = input.value.trim();
+      const result = SparkzStore.addIsfType(name);
+      if (!result.ok) {
+        input.classList.add('is-invalid');
+        error.textContent = result.error === 'duplicate' ? `A type named “${escapeHtml(name)}” already exists.` : 'Type name is required.';
+        error.classList.remove('d-none');
+        return;
+      }
+      const type = result.type;
+      document.querySelectorAll('[data-field="isfType"]').forEach((select) => {
+        if ([...select.options].some((option) => option.value === type.id)) return;
+        select.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(type.id)}">${escapeHtml(type.label)}</option>`);
+      });
+      if (isfAddTarget) {
+        isfAddTarget.value = type.id;
+        isfAddTarget.dataset.prev = type.id;
+      }
+      input.value = '';
+      input.classList.remove('is-invalid');
+      error.classList.add('d-none');
+      bootstrap.Modal.getInstance(isfAddModalEl).hide();
+      showToast(`Added ISF type “${escapeHtml(type.label)}”.`);
+    });
+    return isfAddModalEl;
+  }
+
+  function openAddIsfTypeModal(select) {
+    ensureIsfAddModal();
+    isfAddTarget = select;
+    // When opened from inside another modal (the masterlist edit modal) hide the
+    // parent first so Bootstrap's modal-open/backdrop state stays consistent,
+    // then re-show it when this modal closes.
+    const parent = select.closest('.modal');
+    const parentModal = parent ? bootstrap.Modal.getInstance(parent) : null;
+    if (parentModal) parentModal.hide();
+    if (parentModal) {
+      isfAddModalEl.addEventListener('hidden.bs.modal', () => parentModal.show(), { once: true });
+    }
+    const input = isfAddModalEl.querySelector('#isfAddInput');
+    const error = isfAddModalEl.querySelector('#isfAddError');
+    input.value = '';
+    input.classList.remove('is-invalid');
+    error.classList.add('d-none');
+    isfAddModalEl.addEventListener('hidden.bs.modal', () => {
+      // Cancel (or dismiss without saving): revert the select to its previous value.
+      if (isfAddTarget) { isfAddTarget.value = isfAddTarget.dataset.prev || 'pc'; isfAddTarget = null; }
+    }, { once: true });
+    const modal = bootstrap.Modal.getInstance(isfAddModalEl) || new bootstrap.Modal(isfAddModalEl);
+    modal.show();
+    input.focus();
+  }
+
+  function renderIsfManageList() {
+    const list = document.getElementById('isfManageList');
+    if (!list) return;
+    const types = SparkzStore.getIsfTypes().filter((t) => !t.builtin);
+    if (!types.length) { list.innerHTML = '<p class="text-muted small">No custom ISF types.</p>'; return; }
+    list.innerHTML = types.map((t) => `
+      <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <span>${escapeHtml(t.label)}</span>
+        <button type="button" class="btn btn-icon btn-icon-danger" data-delete-type="${escapeHtml(t.id)}" aria-label="Delete ${escapeHtml(t.label)}">
+          <i class="bi bi-trash3" aria-hidden="true"></i>
+        </button>
+      </div>`).join('');
+  }
+
+  function ensureIsfManageModal() {
+    if (isfManageModalEl) return isfManageModalEl;
+    isfManageModalEl = document.createElement('div');
+    isfManageModalEl.className = 'modal fade';
+    isfManageModalEl.id = 'isfManageModal';
+    isfManageModalEl.setAttribute('tabindex', '-1');
+    isfManageModalEl.setAttribute('aria-labelledby', 'isfManageModalLabel');
+    isfManageModalEl.setAttribute('aria-hidden', 'true');
+    isfManageModalEl.innerHTML = `
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="isfManageModalLabel">Manage ISF types</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          </div>
+          <div class="modal-body" id="isfManageList"></div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light-soft" data-bs-dismiss="modal">Done</button>
+          </div>
+        </div>
+      </div>`;
+    document.body.appendChild(isfManageModalEl);
+    const list = isfManageModalEl.querySelector('#isfManageList');
+    list.addEventListener('click', (event) => {
+      const btn = event.target.closest('[data-delete-type]');
+      if (!btn) return;
+      const id = btn.dataset.deleteType;
+      const type = SparkzStore.getIsfTypes().find((t) => t.id === id);
+      if (!type) return;
+      let count = 0;
+      SparkzStore.getEntries().forEach((e) => {
+        e.items.forEach((i) => { if (i.isfType === id) count += 1; });
+      });
+      showConfirm({
+        target: btn,
+        title: `Delete “${escapeHtml(type.label)}”?`,
+        body: count
+          ? `This removes the type and <strong>${count}</strong> item${count === 1 ? '' : 's'} will be reassigned to PC.`
+          : 'This removes the type. No items currently use it.',
+        label: 'Delete',
+        onConfirm: () => {
+          const result = SparkzStore.deleteIsfType(id);
+          if (!result.ok) return;
+          document.querySelectorAll('[data-field="isfType"]').forEach((select) => {
+            const option = [...select.options].find((o) => o.value === id);
+            if (option) option.remove();
+            if (select.value === id) select.value = 'pc';
+          });
+          renderIsfManageList();
+          showToast(count
+            ? `Deleted “${escapeHtml(type.label)}”. ${count} item${count === 1 ? '' : 's'} reassigned to PC.`
+            : `Deleted “${escapeHtml(type.label)}”.`, { variant: 'info' });
+        },
+      });
+    });
+    return isfManageModalEl;
+  }
+
+  function openIsfManageModal(trigger) {
+    ensureIsfManageModal();
+    renderIsfManageList();
+    const parent = trigger ? trigger.closest('.modal') : null;
+    const parentModal = parent ? bootstrap.Modal.getInstance(parent) : null;
+    if (parentModal) parentModal.hide();
+    if (parentModal) {
+      isfManageModalEl.addEventListener('hidden.bs.modal', () => parentModal.show(), { once: true });
+    }
+    const modal = bootstrap.Modal.getInstance(isfManageModalEl) || new bootstrap.Modal(isfManageModalEl);
+    modal.show();
   }
 
   document.addEventListener('DOMContentLoaded', renderShell);

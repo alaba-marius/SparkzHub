@@ -26,7 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const keep = el.batchFilter.value;
     fillSelect(el.batchFilter, codes, { placeholder: 'All order codes', selected: keep });
     fillSelect(el.paymentFilter, SparkzStore.PAYMENT_STATUSES, { placeholder: 'All payments', selected: el.paymentFilter.value });
-    fillSelect(el.parcelFilter, SparkzStore.PARCEL_STATUSES, { placeholder: 'All parcel status', selected: el.parcelFilter.value });
+    fillSelect(el.parcelFilter, SparkzStore.PARCEL_STATUSES, { placeholder: 'All parcels', selected: el.parcelFilter.value });
   }
 
   const filtersActive = () =>
@@ -63,12 +63,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const total = SparkzStore.entryTotal(entry);
     const count = SparkzStore.itemCount(entry);
     const name = escapeHtml(entry.username);
-    const products = entry.items.map((i) => `
+    const isfTypes = SparkzStore.getIsfTypes();
+    const products = entry.items.map((i) => {
+      const type = isfTypes.find((t) => t.id === i.isfType);
+      const tag = i.isfType && i.isfType !== 'pc'
+        ? `<span class="other-tag" title="${escapeHtml(type ? type.label : i.isfType)}">${escapeHtml(type ? type.label : i.isfType)}</span>`
+        : '';
+      return `
       <li>
-        <span class="p-name">${escapeHtml(i.name)}${i.description ? `<span class="p-desc">${escapeHtml(i.description)}</span>` : ''}</span>
+        <span class="p-name">${escapeHtml(i.name)}${i.description ? `<span class="p-desc">${escapeHtml(i.description)}</span>` : ''}${tag}</span>
         <span class="p-qty">× ${i.qty}</span>
         <span class="p-price">${formatPeso(i.qty * i.price)}</span>
-      </li>`).join('');
+      </li>`;
+    }).join('');
 
     return `
       <article class="buyer-row${entry.paymentStatus === 'Cancelled' ? ' is-cancelled' : ''}" data-id="${entry.id}" id="entry-${entry.id}">
