@@ -156,7 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderPrefixes();
 
   /* ---------- Payment methods ---------- */
-  const PALETTE = ['#0b6ff2', '#0f9d58', '#b3122e', '#8a4fc7', '#c4472e', '#3f6fd1'];
+  const PALETTE = ['var(--sz-muted)'];
   function logoInitials(name) {
     return String(name).split(' ').map((p) => p.charAt(0)).filter(Boolean).join('').slice(0, 3).toUpperCase() || '?';
   }

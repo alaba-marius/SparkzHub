@@ -15,7 +15,7 @@
   --sz-border-strong: #e2d6dc;
   --sz-radius: 14px;
   --sz-radius-sm: 10px;
-  --sz-shadow: 0 1px 2px rgba(42, 34, 48, 0.04), 0 6px 20px rgba(42, 34, 48, 0.05);
+  --sz-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 12px rgba(0, 0, 0, 0.04);
   --sz-shadow-hover: 0 2px 4px rgba(42, 34, 48, 0.05), 0 12px 28px rgba(42, 34, 48, 0.08);
   --sz-sidebar-w: 264px;
 
@@ -53,7 +53,6 @@ body {
   --bs-btn-disabled-bg: var(--sz-pink);
   --bs-btn-disabled-border-color: var(--sz-pink);
   --bs-btn-focus-shadow-rgb: 217, 70, 126;
-  box-shadow: 0 4px 12px rgba(217, 70, 126, 0.22);
 }
 .btn-soft {
   --bs-btn-bg: var(--sz-pink-50);
@@ -150,9 +149,8 @@ body {
 .brand-mark {
   width: 38px; height: 38px; border-radius: 11px;
   display: inline-flex; align-items: center; justify-content: center;
-  background: linear-gradient(140deg, #f07aa7, var(--sz-pink));
+  background: var(--sz-pink);
   color: #fff; font-size: 1.1rem;
-  box-shadow: 0 6px 14px rgba(217, 70, 126, 0.28);
 }
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-name { font-weight: 800; font-size: 1.05rem; letter-spacing: -0.01em; }
@@ -179,7 +177,7 @@ body {
   margin: 1.5rem 0.25rem 1rem;
   padding: 1rem;
   border-radius: var(--sz-radius);
-  background: linear-gradient(160deg, #fff6fa, var(--sz-pink-50));
+  background: var(--sz-pink-50);
   border: 1px solid var(--sz-pink-100);
 }
 .sidebar-batch-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sz-pink-700); margin: 0; }
@@ -223,10 +221,6 @@ body {
 .card-title-sm { font-size: 1rem; font-weight: 700; margin: 0; }
 
 .summary-card { padding: 1.25rem 1.5rem; display: flex; gap: 1rem; align-items: flex-start; height: 100%; position: relative; overflow: hidden; }
-.summary-card::after {
-  content: ''; position: absolute; right: -40px; top: -40px; width: 140px; height: 140px; border-radius: 50%;
-  background: var(--accent-soft); opacity: 0.6;
-}
 .summary-card.is-paid { --accent: #1f7a4d; --accent-soft: #e6f5ec; }
 .summary-card.is-unpaid { --accent: #a25a00; --accent-soft: #fff1dc; }
 .summary-icon {
@@ -400,22 +394,21 @@ body {
 /* ---------- Add Orders ---------- */
 .batch-banner {
   padding: 1.25rem 1.5rem;
-  background: linear-gradient(135deg, #fff 0%, #fff7fa 55%, var(--sz-pink-50) 100%);
-  border-color: var(--sz-pink-100);
+  background: var(--sz-surface);
+  border-color: var(--sz-border);
 }
 .batch-banner-icon {
   width: 56px; height: 56px; border-radius: 15px; flex-shrink: 0;
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--sz-pink); color: #fff; font-size: 1.45rem;
-  box-shadow: 0 8px 18px rgba(217, 70, 126, 0.25);
 }
 .batch-banner-code { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; margin: 0; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .batch-banner-note {
   display: flex; gap: 0.5rem; align-items: flex-start;
   margin-top: 1rem; padding: 0.75rem 1rem;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px dashed var(--sz-pink-100);
+  background: var(--sz-surface);
+  border: 1px solid var(--sz-border);
   font-size: 0.85rem; color: #5b4f56;
 }
 .batch-banner-note i { color: var(--sz-pink); margin-top: 1px; }
@@ -562,7 +555,7 @@ body {
   color: #fff;
   border: 0;
   border-radius: var(--sz-radius);
-  box-shadow: 0 10px 30px rgba(42, 34, 48, 0.18);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
 }
 .total-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #f3b3cc; margin: 0; }
 .total-value { font-size: 2.25rem; font-weight: 800; letter-spacing: -0.02em; margin: 0.1rem 0 0; font-variant-numeric: tabular-nums; line-height: 1.1; }
@@ -582,7 +575,7 @@ body {
 .rule-list i { color: var(--sz-pink); }
 
 /* ---------- Modals ---------- */
-.modal-content { border: 0; border-radius: 18px; box-shadow: 0 24px 60px rgba(42, 34, 48, 0.2); }
+.modal-content { border: 0; border-radius: 18px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08); }
 .modal-header { border-bottom-color: var(--sz-border); padding: 1rem 1.5rem; }
 .modal-body { padding: 1.5rem; }
 .modal-footer { border-top-color: var(--sz-border); padding: 1rem 1.5rem; }
@@ -602,7 +595,7 @@ body {
 .modal-total-value { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--sz-ink); }
 
 /* ---------- Toasts ---------- */
-.sz-toast { border: 0; border-radius: 14px; box-shadow: 0 16px 40px rgba(42, 34, 48, 0.18); background: #fff; min-width: 300px; }
+.sz-toast { border: 0; border-radius: 14px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08); background: #fff; min-width: 300px; }
 .toast-icon { font-size: 1.15rem; margin-top: 1px; }
 .sz-toast-success .toast-icon { color: #1f7a4d; }
 .sz-toast-danger .toast-icon { color: #c0344a; }
