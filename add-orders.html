@@ -61,11 +61,24 @@
                   <p class="oc-hint" id="nextCodePreview">Next code will be <span class="oc-hint-code" id="nextCodeText">—</span></p>
                 </div>
               </div>
+              <div class="oc-dop">
+                <div class="oc-field">
+                  <label for="parcelDop">DoP <span class="text-muted fw-normal">(payment deadline)</span></label>
+                  <input type="date" class="form-control" id="parcelDop">
+                </div>
+                <p class="oc-hint" id="parcelDopHint"></p>
+              </div>
               <div class="batch-banner-note">
                 <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
                 <span>Every buyer saved here is added to parcel <strong id="noteCode">—</strong>. Adding more buyers or items keeps the same code — only <strong>Add New Order Code</strong> starts a new parcel. Switch parcels to add a pahabol order to an older batch.</span>
               </div>
             </section>
+
+            <div id="noParcelState" class="card-soft empty-state d-none">
+              <div class="empty-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
+              <h2 class="h5 fw-bold">No parcel yet</h2>
+              <p class="text-muted mb-3">Pick a prefix above — the first code will end in <strong>-001</strong> — then click “Add New Order Code” to create your first parcel. The buyer form unlocks once a parcel exists.</p>
+            </div>
 
             <form id="orderForm" class="mt-4" novalidate>
               <section class="card-soft form-section" aria-labelledby="buyerHeading">

@@ -1,6 +1,6 @@
 /* Sparkz Hub — Add Orders page */
 document.addEventListener('DOMContentLoaded', () => {
-  const { formatPeso, escapeHtml, paymentBadge, fillSelect, showToast, ProductEditor } = Sparkz;
+  const { formatPeso, escapeHtml, paymentBadge, fillSelect, showToast, ProductEditor, formatDate } = Sparkz;
 
   const form = document.getElementById('orderForm');
   const username = document.getElementById('username');
@@ -8,8 +8,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const parcelStatus = document.getElementById('parcelStatus');
   const remarks = document.getElementById('remarks');
   const batchSelect = document.getElementById('batchSelect');
+  const parcelDop = document.getElementById('parcelDop');
+  const parcelDopHint = document.getElementById('parcelDopHint');
   const orderTotal = document.getElementById('orderTotal');
   const orderMeta = document.getElementById('orderMeta');
+  const noParcelState = document.getElementById('noParcelState');
 
   const requested = new URLSearchParams(window.location.search).get('batch');
   if (requested) SparkzStore.setCurrentBatch(requested);
@@ -24,37 +27,53 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   function updateMeta() {
-    orderMeta.textContent = `${itemCount} ${itemCount === 1 ? 'item' : 'items'} · to parcel ${SparkzStore.getCurrentBatch()}`;
+    const code = SparkzStore.getCurrentBatch();
+    orderMeta.textContent = `${itemCount} ${itemCount === 1 ? 'item' : 'items'} · ${code ? `to parcel ${code}` : '—'}`;
   }
 
   function renderBatch() {
     const code = SparkzStore.getCurrentBatch();
+    const hasParcel = !!code;
     const batches = SparkzStore.getBatches();
     const entries = SparkzStore.getEntries().filter((e) => e.orderCode === code);
 
-    document.getElementById('currentCode').textContent = code;
-    document.getElementById('noteCode').textContent = code;
-    document.getElementById('currentCodeMeta').textContent =
-      `${entries.length} buyer ${entries.length === 1 ? 'entry' : 'entries'} so far`;
+    document.getElementById('currentCode').textContent = code || '—';
+    document.getElementById('noteCode').textContent = code || '—';
+    document.getElementById('currentCodeMeta').textContent = hasParcel
+      ? `${entries.length} buyer ${entries.length === 1 ? 'entry' : 'entries'} so far`
+      : 'Create your first parcel to start saving orders.';
     fillSelect(batchSelect, [...batches].reverse().map((b) => b.code), { selected: code });
+
+    const batch = code ? SparkzStore.getBatch(code) : null;
+    const dop = batch ? batch.dop : '';
+    parcelDop.disabled = !hasParcel;
+    parcelDop.value = dop;
+    parcelDopHint.textContent = hasParcel
+      ? `Applies to every buyer in ${escapeHtml(code)}. Shown in Copy OC.`
+      : '';
 
     document.getElementById('inParcelCount').textContent = entries.length;
     document.getElementById('parcelBuyers').innerHTML = entries.length
       ? [...entries].reverse().map((e) => `
           <div class="mini-buyer">
-            <span class="avatar" aria-hidden="true">${escapeHtml(e.username.charAt(0).toUpperCase())}</span>
             <div class="min-w-0">
               <div class="mini-buyer-name">@${escapeHtml(e.username)}</div>
               <div class="mini-buyer-sub">${e.items.length} ${e.items.length === 1 ? 'product' : 'products'} · ${paymentBadge(e.paymentStatus)}</div>
             </div>
             <span class="mini-buyer-total">${formatPeso(SparkzStore.entryTotal(e))}</span>
           </div>`).join('')
-      : '<p class="small text-muted py-3 mb-0 text-center">No buyers yet — the first saved order will appear here.</p>';
+      : `<p class="small text-muted py-3 mb-0 text-center">${hasParcel ? 'No buyers yet — the first saved order will appear here.' : 'No parcel yet — create one above to start saving orders.'}</p>`;
 
     const total = entries.filter((e) => e.paymentStatus !== 'Cancelled').reduce((s, e) => s + SparkzStore.entryTotal(e), 0);
     document.getElementById('parcelTotal').textContent = formatPeso(total);
     updateMeta();
     Sparkz.renderShell();
+
+    form.querySelectorAll('input, select, textarea, button').forEach((control) => {
+      control.disabled = !hasParcel;
+    });
+    if (noParcelState) noParcelState.classList.toggle('d-none', hasParcel);
+    document.querySelector('.batch-banner-note')?.classList.toggle('d-none', !hasParcel);
   }
 
   function resetForm() {
@@ -115,6 +134,17 @@ document.addEventListener('DOMContentLoaded', () => {
     SparkzStore.setCurrentBatch(batchSelect.value);
     renderBatch();
     showToast(`Now adding orders to <strong>${escapeHtml(batchSelect.value)}</strong>.`, { variant: 'info' });
+  });
+
+  parcelDop.addEventListener('change', (event) => {
+    const code = SparkzStore.getCurrentBatch();
+    if (!code) return;
+    if (!SparkzStore.setBatchDop(code, event.target.value)) return;
+    if (event.target.value) {
+      showToast(`DoP for ${escapeHtml(code)} set to ${formatDate(event.target.value)}.`);
+    } else {
+      showToast(`DoP cleared for ${escapeHtml(code)}.`);
+    }
   });
 
   form.addEventListener('submit', (event) => {

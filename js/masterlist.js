@@ -1,6 +1,6 @@
 /* Sparkz Hub — Masterlist page */
 document.addEventListener('DOMContentLoaded', () => {
-  const { formatPeso, escapeHtml, paymentBadge, parcelBadge, fillSelect, showToast, ProductEditor } = Sparkz;
+  const { formatPeso, escapeHtml, paymentBadge, parcelBadge, fillSelect, showToast, renderConfirmation, ProductEditor, formatDate } = Sparkz;
 
   const el = {
     paidCount: document.getElementById('paidCount'),
@@ -80,7 +80,6 @@ document.addEventListener('DOMContentLoaded', () => {
     return `
       <article class="buyer-row${entry.paymentStatus === 'Cancelled' ? ' is-cancelled' : ''}" data-id="${entry.id}" id="entry-${entry.id}">
         <div class="cell-name">
-          <span class="avatar" aria-hidden="true">${escapeHtml(entry.username.charAt(0).toUpperCase())}</span>
           <div class="min-w-0">
             <div class="buyer-username">@${name}</div>
             <div class="buyer-sub">${entry.items.length} ${entry.items.length === 1 ? 'product' : 'products'} · ${count} pc${count === 1 ? '' : 's'}</div>
@@ -94,10 +93,11 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="cell-parcel"><span class="visually-hidden">Parcel status: </span>${parcelBadge(entry.parcelStatus)}</div>
         <div class="cell-total"><span class="cell-label">Total</span><span class="buyer-total-value">${formatPeso(total)}</span></div>
         <div class="cell-actions dropdown">
-          <button class="btn btn-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Actions for @${name}">
+          <button class="btn btn-icon" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="Actions for @${name}">
             <i class="bi bi-three-dots" aria-hidden="true"></i>
           </button>
           <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+            <li><button class="dropdown-item" type="button" data-action="copy-oc" data-id="${entry.id}"><i class="bi bi-clipboard me-2" aria-hidden="true"></i>Copy OC</button></li>
             <li><button class="dropdown-item" type="button" data-action="edit" data-id="${entry.id}"><i class="bi bi-pencil me-2" aria-hidden="true"></i>Edit order</button></li>
             <li><hr class="dropdown-divider"></li>
             <li><button class="dropdown-item text-danger" type="button" data-action="delete" data-id="${entry.id}"><i class="bi bi-trash3 me-2" aria-hidden="true"></i>Delete</button></li>
@@ -116,6 +116,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const collapseId = `batch-${code.replace(/[^a-z0-9]/gi, '-')}`;
     const buyersLabel = `${allInBatch.length} buyer ${allInBatch.length === 1 ? 'entry' : 'entries'}`;
     const matchLabel = filtersActive() && entries.length !== allInBatch.length ? ` · ${entries.length} shown` : '';
+    const batch = SparkzStore.getBatch(code);
+    const dop = batch ? batch.dop : '';
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const overdue = Boolean(dop && dop < todayIso && allInBatch.some((e) => e.paymentStatus === 'Pending'));
 
     const body = entries.length
       ? `<div class="buyer-list">
@@ -135,7 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="batch-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
             <span class="batch-title">
               <span class="batch-code">${escapeHtml(code)}</span>
-              <span class="batch-meta">${buyersLabel} · ${items} item${items === 1 ? '' : 's'}${matchLabel}</span>
+              <span class="batch-meta">${buyersLabel} · ${items} item${items === 1 ? '' : 's'}${matchLabel}${dop ? ` · DoP ${formatDate(dop)}${overdue ? ' <span class="status-badge batch-overdue">Overdue</span>' : ''}` : ''}</span>
             </span>
           </button>
           <div class="batch-stats d-none d-md-flex">
@@ -168,7 +172,17 @@ document.addEventListener('DOMContentLoaded', () => {
       .filter(Boolean);
 
     el.list.innerHTML = cards.join('');
+    const totallyEmpty = entries.length === 0;
+    el.empty.innerHTML = totallyEmpty
+      ? `<div class="empty-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
+         <h2 class="h5 fw-bold">No orders yet</h2>
+         <p class="text-muted mb-3">Your masterlist is empty. <a href="add-orders.html" class="text-primary fw-semibold text-decoration-none">Add your first order →</a></p>`
+      : `<div class="empty-icon" aria-hidden="true"><i class="bi bi-search"></i></div>
+         <h2 class="h5 fw-bold">No matching entries</h2>
+         <p class="text-muted mb-3">Try a different search or clear your filters.</p>
+         <button type="button" class="btn btn-soft" id="emptyReset">Reset filters</button>`;
     el.empty.classList.toggle('d-none', cards.length > 0);
+    if (!totallyEmpty) el.empty.querySelector('#emptyReset')?.addEventListener('click', resetFilters);
     el.resultMeta.textContent = active
       ? `Showing ${filtered.length} of ${entries.length} buyer entries`
       : `${entries.length} buyer entries across ${batches.length} parcels`;
@@ -311,11 +325,42 @@ document.addEventListener('DOMContentLoaded', () => {
     if (entry) showToast(`Deleted <strong>@${escapeHtml(entry.username)}</strong>’s order from ${escapeHtml(entry.orderCode)}.`, { variant: 'info' });
   });
 
+  /* Copy the order confirmation for one buyer entry to the clipboard. */
+  function copyOc(id) {
+    const entry = SparkzStore.getEntry(id);
+    if (!entry) return;
+    const message = renderConfirmation(entry);
+    copyText(message).then(
+      () => showToast(`Order confirmation for <strong>@${escapeHtml(entry.username)}</strong> copied.`),
+      () => showToast(`Failed to copy order confirmation for <strong>@${escapeHtml(entry.username)}</strong>.`, { variant: 'danger' }),
+    );
+  }
+
+  /* Clipboard write with a hidden-textarea fallback for pages without
+     navigator.clipboard (e.g. file://). */
+  function copyText(text) {
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.left = '-9999px';
+    textarea.style.top = '-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    textarea.remove();
+    return ok ? Promise.resolve() : Promise.reject(new Error('copy failed'));
+  }
+
   el.list.addEventListener('click', (event) => {
     const button = event.target.closest('[data-action]');
     if (!button) return;
+    const toggle = button.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]');
+    if (toggle) bootstrap.Dropdown.getInstance(toggle)?.hide();
     if (button.dataset.action === 'edit') openEdit(button.dataset.id);
     if (button.dataset.action === 'delete') openDelete(button.dataset.id);
+    if (button.dataset.action === 'copy-oc') copyOc(button.dataset.id);
   });
 
   populateFilters();

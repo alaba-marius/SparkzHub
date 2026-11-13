@@ -62,7 +62,25 @@ const Sparkz = (() => {
     const settings = SparkzStore.getSettings();
     const current = SparkzStore.getCurrentBatch();
     const buyersInCurrent = SparkzStore.getEntries().filter((e) => e.orderCode === current).length;
-    const initials = settings.profile.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
+    const hasProfile = Boolean(settings.profile.name);
+    const initials = hasProfile
+      ? settings.profile.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
+      : '?';
+    const batchCard = !current
+      ? `<div class="sidebar-batch">
+          <p class="sidebar-batch-label">Current parcel</p>
+          <p class="sidebar-batch-empty">No parcel yet</p>
+          <a class="btn btn-sm btn-primary w-100" href="add-orders.html"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create parcel</a>
+        </div>`
+      : `<div class="sidebar-batch">
+          <p class="sidebar-batch-label">Current parcel</p>
+          <p class="sidebar-batch-code">${escapeHtml(current)}</p>
+          <p class="sidebar-batch-meta">${buyersInCurrent} buyer ${buyersInCurrent === 1 ? 'entry' : 'entries'}</p>
+          <a class="btn btn-sm btn-primary w-100" href="add-orders.html"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add Order</a>
+        </div>`;
+    const profileText = hasProfile
+      ? `<span class="profile-name">${escapeHtml(settings.profile.name)}</span><span class="profile-handle">@${escapeHtml(settings.profile.handle)}</span>`
+      : `<a href="settings.html#account" class="text-reset text-decoration-none">Set up profile</a>`;
 
     const brand = `
       <a class="brand" href="index.html">
@@ -93,19 +111,13 @@ const Sparkz = (() => {
             </ul>
           </nav>
 
-          <div class="sidebar-batch">
-            <p class="sidebar-batch-label">Current parcel</p>
-            <p class="sidebar-batch-code">${escapeHtml(current)}</p>
-            <p class="sidebar-batch-meta">${buyersInCurrent} buyer ${buyersInCurrent === 1 ? 'entry' : 'entries'}</p>
-            <a class="btn btn-sm btn-primary w-100" href="add-orders.html"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add Order</a>
-          </div>
+          ${batchCard}
 
           <div class="dropup sidebar-profile mt-auto">
             <button class="profile-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">
               <span class="avatar avatar-lg" aria-hidden="true">${escapeHtml(initials)}</span>
               <span class="profile-text">
-                <span class="profile-name">${escapeHtml(settings.profile.name)}</span>
-                <span class="profile-handle">@${escapeHtml(settings.profile.handle)}</span>
+                ${profileText}
               </span>
               <i class="bi bi-three-dots-vertical ms-auto" aria-hidden="true"></i>
             </button>
@@ -153,6 +165,39 @@ const Sparkz = (() => {
     const toast = new bootstrap.Toast(el, { delay: 5000 });
     el.addEventListener('hidden.bs.toast', () => el.remove());
     toast.show();
+  }
+
+  /* Build the order confirmation message for one buyer entry from the settings
+     confirmation template (or a passed-in template draft, e.g. the unsaved one
+     in Settings). Replaces {username}, {order_code}, {items}, {total},
+     {payment_status} and {payment_methods}. Used by the Masterlist "Copy OC"
+     action and the Settings preview so both always render the same message. */
+  function renderConfirmation(entry, template) {
+    const settings = SparkzStore.getSettings() || {};
+    if (template == null) template = settings.confirmationTemplate || SparkzStore.DEFAULT_TEMPLATE;
+    const items = (entry.items || []).map((i) => {
+      const parts = [i.name];
+      if (i.description) parts.push(`(${i.description})`);
+      return `• ${parts.join(' ')} × ${i.qty} — ${formatPeso(i.qty * i.price)}`;
+    }).join('\n');
+    const enabled = (settings.paymentMethods || []).filter((m) => m.enabled);
+    const paymentMethods = enabled.length
+      ? enabled.map((m) => `${m.name} — ${m.accountName} — ${m.accountNumber}`).join('\n')
+      : '—';
+    const batch = entry.orderCode ? SparkzStore.getBatch(entry.orderCode) : null;
+    const dopIso = entry.dop ?? (batch ? batch.dop : '');
+    const values = {
+      '{username}': entry.username,
+      '{order_code}': entry.orderCode,
+      '{items}': items,
+      '{total}': formatPeso(SparkzStore.entryTotal(entry)),
+      '{payment_status}': entry.paymentStatus,
+      '{payment_methods}': paymentMethods,
+      '{dop}': dopIso ? SparkzStore.formatDate(dopIso) : 'TBA',
+    };
+    let text = template;
+    Object.entries(values).forEach(([key, value]) => { text = text.split(key).join(value); });
+    return text;
   }
 
   /* Reusable product list used by Add Orders and the Edit modal */
@@ -204,7 +249,7 @@ const Sparkz = (() => {
           </div>
           <div class="col-12">
             <label class="form-label" for="${id}-name">Item Name <span class="req" aria-hidden="true">*</span></label>
-            <input type="text" class="form-control" id="${id}-name" data-field="name" required placeholder="e.g. Seoyeon Lovelu Sweater Wink">
+            <input type="text" class="form-control" id="${id}-name" data-field="name" required placeholder="e.g. Item name">
             <div class="invalid-feedback">Enter the item name.</div>
           </div>
           <div class="col-6 col-md-2">
@@ -528,6 +573,8 @@ const Sparkz = (() => {
     fillSelect,
     showToast,
     renderShell,
+    renderConfirmation,
+    formatDate: SparkzStore.formatDate,
     ProductEditor,
   };
 })();

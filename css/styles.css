@@ -257,6 +257,7 @@ body {
 .status-pending { background: #fff4e2; color: #9a5600; border-color: #fde3b8; }
 .status-cancelled { background: #f1eef0; color: #6b6470; border-color: #e4dfe2; }
 .status-neutral { background: #f4f1f3; color: #6b6470; border-color: #e7e1e4; }
+.batch-overdue { background: #fdecee; color: #c0344a; border-color: #f6d3d9; }
 
 .badge-dashed {
   display: inline-flex; align-items: center; gap: 0.5rem;
@@ -397,6 +398,7 @@ body {
   padding: 1.25rem 1.5rem;
   background: var(--sz-surface);
   border-color: var(--sz-border);
+  container-type: inline-size;
 }
 .batch-banner-icon {
   width: 56px; height: 56px; border-radius: 15px; flex-shrink: 0;
@@ -426,6 +428,7 @@ body {
   font-size: 0.875rem;
 }
 .batch-banner-new i { color: var(--sz-pink); font-size: 1.15rem; margin-top: 1px; }
+#noParcelState { margin-top: 1.25rem; }
 
 /* ---------- Current order code controls (Add Orders) ---------- */
 .oc-row {
@@ -491,12 +494,33 @@ body {
   font-weight: 600;
   color: var(--sz-ink);
 }
-@media (max-width: 1399.98px) {
+.oc-dop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.75rem;
+  margin-top: 1rem;
+}
+.oc-dop .form-control {
+  height: 2.75rem;
+  width: 14rem;
+  max-width: 100%;
+}
+.oc-dop .oc-hint {
+  grid-column: auto;
+  white-space: normal;
+  margin: 0 0 0.6rem;
+}
+@media (max-width: 575.98px) {
+  .oc-dop .form-control { width: 100%; }
+}
+@container (max-width: 62rem) {
   .oc-row {
     flex-direction: column;
     align-items: stretch;
     gap: 1rem;
   }
+  .oc-controls { grid-template-columns: minmax(9rem, 1fr) 8rem auto; }
 }
 @media (max-width: 575.98px) {
   .oc-controls {
@@ -644,7 +668,10 @@ body {
   color: #a2969c;
 }
 @media (min-width: 1200px) { .prefix-table-header { display: contents; } }
-.prefix-table-header .cell { padding: 0.75rem 1rem; }
+.prefix-table-header .cell,
+.prefix-row > .cell { padding: 0.75rem 1rem; }
+.prefix-row > .cell { display: flex; align-items: center; }
+.prefix-row .form-check { display: flex; align-items: center; margin: 0; width: auto; }
 
 .prefix-row {
   display: grid;
@@ -681,6 +708,7 @@ body {
 .settings-section-head h2 { font-size: 1.05rem; font-weight: 600; margin: 0; }
 .settings-section-head p { font-size: 0.8125rem; color: var(--sz-muted); margin: 0.15rem 0 0; }
 .settings-footer { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--sz-border); }
+#profileForm .form-control, #profileForm .form-select { height: 2.6rem; }
 
 .prefix-chip {
   display: inline-flex; align-items: center; gap: 0.5rem;
@@ -713,6 +741,11 @@ body {
   .method-row .flex-grow-1 { width: 100%; }
   .method-row input { min-width: 0; }
 }
+.payment-fields { display: grid; gap: 0.75rem; grid-template-columns: 1fr; align-items: center; min-width: 0; }
+@media (min-width: 768px) {
+  .payment-fields { grid-template-columns: 1.75fr 1.25fr 1.4fr; }
+}
+.payment-fields .form-control { min-width: 0; }
 .placeholder-chip {
   display: inline-block; padding: 0.25rem 0.5rem; border-radius: 6px;
   background: #f4eff2; border: 1px solid var(--sz-border); color: #5b4f56;
@@ -724,6 +757,7 @@ body {
   padding: 1rem 1.25rem; border-radius: 12px; background: #36393f; color: #e6e6e8;
   min-height: 100%; font-family: 'Plus Jakarta Sans', sans-serif;
 }
+.template-input { flex: 1; min-height: 0; font-size: 0.82rem; }
 .template-preview-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-size: 0.75rem; color: #b9bbbe; }
 .template-preview-head .avatar { width: 24px; height: 24px; font-size: 0.65rem; background: var(--sz-pink); color: #fff; border: 0; }
 
@@ -773,8 +807,7 @@ body {
 .rate-field input { width: 7.5rem; }
 .isf-header-select { flex: 1 1 12rem; min-width: 0; }
 .isf-buyers > .d-flex { padding: 0.5rem 1.25rem 0; }
-.table-sz input[data-field="qty"] { width: 4.5rem; }
-.other-hint { font-size: 0.68rem; color: var(--sz-muted); }
+.table-sz input[data-field="qty"] { width: 4.5rem; display: inline-block; vertical-align: middle; }
 .table-sz input[type=number]::-webkit-inner-spin-button,
 .table-sz input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .table-sz input[type=number] { -moz-appearance: textfield; }

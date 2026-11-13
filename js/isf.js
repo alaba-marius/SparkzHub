@@ -3,8 +3,8 @@
  * One ISF sheet per shipment: a title, DOP date, parcels and per-item-type ISF
  * rates (PC defaults to ₱20 per item, other types blank). One row per buyer with
  * a qty and total column per item type present in the parcels, ordered by the
- * managed ISF types, plus Others/Remarks/Status and row totals. Rates and
- * parcels are edited in the sheet modal; locked sheets show a frozen snapshot.
+ * managed ISF types, plus Remarks/Status and row totals. Rates and parcels are
+ * edited in the sheet modal; locked sheets show a frozen snapshot.
  * Rates live on the sheet (sheet.rates, keyed by ISF type id), not in Settings.
  */
 document.addEventListener('DOMContentLoaded', () => {
@@ -161,6 +161,10 @@ document.addEventListener('DOMContentLoaded', () => {
      open when a checkbox is clicked (data-bs-auto-close="outside"). */
   const renderParcelPicker = (selected = [], disabled = false, unsheetedCodes = [], isNew = false) => {
     const batches = [...SparkzStore.getBatches()].reverse(); // newest first
+    if (!batches.length) {
+      modalParcels.innerHTML = '<p class="text-muted small p-2">No parcels yet — create one in Add Orders first.</p>';
+      return;
+    }
     const prefixes = SparkzStore.getPrefixes().map((p) => p.prefix);
     const byPrefix = {};
     batches.forEach((b) => { if (!byPrefix[b.prefix]) byPrefix[b.prefix] = []; byPrefix[b.prefix].push(b.code); });
@@ -241,7 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sheet = findSheet(activeId);
     sheetTitleEl.textContent = sheet.title;
     const meta = [];
-    if (sheet.dop) meta.push(`DOP ${sheet.dop}`);
+    if (sheet.dop) meta.push(`ISF DoP ${sheet.dop}`);
     meta.push(sheet.locked ? 'Locked' : 'Open');
     meta.push((sheet.parcelCodes || []).length ? `${(sheet.parcelCodes || []).length} parcels` : '0 parcels');
     sheetMetaEl.textContent = meta.join(' · ');
@@ -293,7 +297,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const entries = SparkzStore.getEntries();
     const locked = Boolean(sheet.locked);
     const viewData = locked && sheet.snapshot ? sheet.snapshot : SparkzStore.computeIsfSheet(sheet, entries);
-    const headers = ['Username', ...viewData.types.flatMap((t) => [`${t.label} qty`, `${t.label} total`]), 'Others', 'Remarks', 'Total', 'Status'];
+    const headers = ['Username', ...viewData.types.flatMap((t) => [`${t.label} qty`, `${t.label} total`]), 'Remarks', 'Total', 'Status'];
     const rows = [headers];
     viewData.rows.forEach((row) => {
       const vals = [row.username];
@@ -301,7 +305,7 @@ document.addEventListener('DOMContentLoaded', () => {
         vals.push(String(r.qty));
         vals.push(r.boxTotal === null ? '' : r.boxTotal.toFixed(2));
       });
-      vals.push(row.others.toFixed(2), row.remarks, row.total.toFixed(2), row.status);
+      vals.push(row.remarks, row.total.toFixed(2), row.status);
       rows.push(vals);
     });
     const csv = '﻿' + rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
@@ -449,9 +453,6 @@ document.addEventListener('DOMContentLoaded', () => {
       const v = Number(input.value);
       const patch = v === '' || !Number.isFinite(v) || v < 0 ? null : v;
       SparkzStore.setIsfRow(activeId, key, { qtyOverrides: { [input.dataset.type]: patch } });
-    } else if (field === 'others') {
-      const v = Number(input.value);
-      SparkzStore.setIsfRow(activeId, key, { others: v === '' || !Number.isFinite(v) ? 0 : v });
     } else if (field === 'remarks') {
       SparkzStore.setIsfRow(activeId, key, { remarks: input.value });
     } else if (field === 'status') {
@@ -483,13 +484,12 @@ document.addEventListener('DOMContentLoaded', () => {
     viewData.types.forEach((type) => {
       th += `<th scope="col" class="text-end">${escapeHtml(type.label)} qty</th><th scope="col" class="text-end">${escapeHtml(type.label)} total</th>`;
     });
-    th += '<th scope="col" class="text-end">Others</th><th scope="col">Remarks</th><th scope="col" class="text-end">Total</th><th scope="col" class="text-end">Status</th></tr>';
+    th += '<th scope="col">Remarks</th><th scope="col" class="text-end">Total</th><th scope="col" class="text-end">Status</th></tr>';
     thead.innerHTML = th;
 
     let tr = '';
     viewData.rows.forEach((row) => {
-      const initial = escapeHtml(String(row.username).charAt(0).toUpperCase());
-      tr += `<tr data-key="${escapeHtml(row.key)}"><th scope="row" class="text-start fw-semibold"><span class="avatar" aria-hidden="true" style="width:1.75rem;height:1.75rem;font-size:0.75rem;border-radius:4px;background:var(--sz-pink-50);color:var(--sz-pink-700);border:1px solid var(--sz-pink-100);display:inline-flex;align-items:center;justify-content:center">${initial}</span><span class="ms-2">${escapeHtml(row.username)}</span></th>`;
+      tr += `<tr data-key="${escapeHtml(row.key)}"><th scope="row" class="text-start fw-semibold">${escapeHtml(row.username)}</th>`;
       row.rates.forEach((r) => {
         const mark = r.overridden ? `<span class="qty-mark" title="Qty overridden" aria-label="Overridden qty">●</span>` : '';
         const reset = r.overridden && !locked
@@ -498,8 +498,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const totalCell = r.boxTotal === null ? '<span class="placeholder-value">—</span>' : formatPeso(r.boxTotal);
         tr += `<td class="text-end">${mark}<input type="number" min="0" step="1" class="form-control form-control-sm" data-field="qty" data-type="${escapeHtml(r.type)}" value="${r.qty}"${locked ? ' disabled' : ''}>${reset}</td><td class="text-end">${totalCell}</td>`;
       });
-      tr += `<td class="text-end"><div class="input-group input-group-sm" style="flex-wrap: nowrap; min-width: 12rem"><span class="input-group-text">₱</span><input type="number" min="0" step="0.01" class="form-control" data-field="others" style="width:8rem" value="${row.others}"></div></td>` +
-        `<td><input type="text" class="form-control form-control-sm" data-field="remarks" style="min-width:10rem" value="${escapeHtml(row.remarks)}"></td>` +
+      tr += `<td><input type="text" class="form-control form-control-sm" data-field="remarks" style="min-width:10rem" value="${escapeHtml(row.remarks)}"></td>` +
         `<td class="text-end">${formatPeso(row.total)}</td>` +
         `<td><select class="form-select form-select-sm" data-field="status" style="min-width:7.5rem">${ISF_STATUSES.map((s) => `<option value="${escapeHtml(s)}"${s === row.status ? ' selected' : ''}>${escapeHtml(s)}</option>`).join('')}</select></td></tr>`;
     });
@@ -512,7 +511,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const t = viewData.totals.byType[type.id] || { qty: 0, boxTotal: 0 };
       tf += `<td class="text-end">${t.qty}</td><td class="text-end">${t.boxTotal === null ? '—' : formatPeso(t.boxTotal)}</td>`;
     });
-    tf += `<td class="text-end">${formatPeso(viewData.totals.othersTotal)}</td><td></td><td class="text-end fw-semibold">${formatPeso(viewData.totals.grandTotal)}</td><td>${paidCount} of ${viewData.totals.buyerCount} paid</td></tr>`;
+    tf += `<td></td><td class="text-end fw-semibold">${formatPeso(viewData.totals.grandTotal)}</td><td>${paidCount} of ${viewData.totals.buyerCount} paid</td></tr>`;
     tfoot.innerHTML = tf;
   }
 

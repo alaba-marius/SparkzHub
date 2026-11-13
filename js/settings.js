@@ -1,6 +1,6 @@
 /* Sparkz Hub — Settings page. Every section loads from and saves to SparkzStore. */
 document.addEventListener('DOMContentLoaded', () => {
-  const { formatPeso, escapeHtml, showToast } = Sparkz;
+  const { formatPeso, escapeHtml, showToast, renderConfirmation } = Sparkz;
   const { DEFAULT_TEMPLATE, TEMPLATE_PLACEHOLDERS } = SparkzStore;
   const settings = SparkzStore.getSettings();
 
@@ -167,16 +167,14 @@ document.addEventListener('DOMContentLoaded', () => {
   instructionsInput.value = settings.paymentInstructions || '';
 
   function renderMethods() {
+    document.getElementById('paymentMethodsEmpty').classList.toggle('d-none', methods.length > 0);
     paymentList.innerHTML = methods.map((m, i) => `
       <div class="method-row" data-index="${i}">
         <span class="method-logo" style="background:${PALETTE[i % PALETTE.length]}" aria-hidden="true">${escapeHtml(logoInitials(m.name))}</span>
-        <div class="flex-grow-1 min-w-0">
-          <label class="form-label visually-hidden">Method name</label>
-          <input class="form-control form-control-sm mb-1" data-field="name" placeholder="Method name" value="${escapeHtml(m.name)}">
-          <label class="form-label visually-hidden">Account name</label>
-          <input class="form-control form-control-sm mb-1" data-field="accountName" placeholder="Account name" value="${escapeHtml(m.accountName)}">
-          <label class="form-label visually-hidden">Account number</label>
-          <input class="form-control form-control-sm" data-field="accountNumber" placeholder="Account number" value="${escapeHtml(m.accountNumber)}">
+        <div class="payment-fields min-w-0">
+          <div><label class="form-label visually-hidden">Method name</label><input class="form-control form-control-sm" data-field="name" placeholder="Method name" value="${escapeHtml(m.name)}"></div>
+          <div><label class="form-label visually-hidden">Account name</label><input class="form-control form-control-sm" data-field="accountName" placeholder="Account name" value="${escapeHtml(m.accountName)}"></div>
+          <div><label class="form-label visually-hidden">Account number</label><input class="form-control form-control-sm" data-field="accountNumber" placeholder="Account number" value="${escapeHtml(m.accountNumber)}"></div>
         </div>
         <div class="d-flex align-items-center gap-2">
           <div class="form-check form-switch m-0">
@@ -243,23 +241,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const templateInput = document.getElementById('templateInput');
   templateInput.value = settings.confirmationTemplate || DEFAULT_TEMPLATE;
 
-  const sample = SparkzStore.getEntries()[0];
+  /* Fixed sample buyer used only for the template preview — never stored. */
+  const sample = SparkzStore.getEntries()[0] || {
+    username: 'sample_buyer',
+    orderCode: 'KR2-001',
+    items: [
+      { name: 'Example Sweater', qty: 1, price: 248 },
+      { name: 'Example Keyring', qty: 2, price: 124 },
+    ],
+    paymentStatus: 'Paid',
+    dop: '2026-11-28',
+  };
   function renderTemplate() {
-    const current = SparkzStore.getSettings();
-    const paymentMethods = (current.paymentMethods || []).filter((m) => m.enabled).map((m) => m.name);
-    const values = sample
-      ? {
-          '{username}': sample.username,
-          '{order_code}': sample.orderCode,
-          '{items}': sample.items.map((i) => `• ${i.name} × ${i.qty} — ${formatPeso(i.qty * i.price)}`).join('\n'),
-          '{total}': formatPeso(SparkzStore.entryTotal(sample)),
-          '{payment_status}': sample.paymentStatus,
-          '{payment_methods}': paymentMethods.length ? paymentMethods.join(', ') : '—',
-        }
-      : {};
-  let text = templateInput.value;
-  Object.entries(values).forEach(([key, value]) => { text = text.split(key).join(value); });
-  document.getElementById('templatePreview').textContent = text;
+    document.getElementById('templatePreview').textContent = renderConfirmation(sample, templateInput.value);
   }
 
   document.getElementById('placeholderChips').innerHTML = TEMPLATE_PLACEHOLDERS

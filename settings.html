@@ -79,7 +79,7 @@
               </div>
               <div class="prefix-table" id="prefixTable">
                 <div class="prefix-table-header" aria-hidden="true">
-                  <div class="cell"><strong>Prefix</strong></div>
+                  <div class="cell">Prefix</div>
                   <div class="cell">Label</div>
                   <div class="cell">Next number</div>
                   <div class="cell">Preview</div>
@@ -100,6 +100,7 @@
                 <div><h2 id="paymentsHeading">Payment Settings</h2><p>Methods and details shown to buyers in Order Confirmations.</p></div>
               </div>
               <div class="d-flex flex-column gap-2 mb-4" id="paymentMethods"></div>
+              <p id="paymentMethodsEmpty" class="text-muted small mb-3 d-none">No payment methods yet. Add one below — it will show in order confirmations.</p>
               <button type="button" class="btn btn-dashed w-100" id="addMethod"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add payment method</button>
               <label class="form-label mt-4" for="paymentInstructions">Payment instructions</label>
               <textarea class="form-control" id="paymentInstructions" rows="3"></textarea>
@@ -117,15 +118,15 @@
               </div>
               <div class="d-flex flex-wrap gap-2 mb-3" id="placeholderChips" aria-label="Insert placeholder"></div>
               <div class="row g-3">
-                <div class="col-md-6">
+                <div class="col-md-6 d-flex flex-column">
                   <label class="form-label" for="templateInput">Template</label>
-                  <textarea class="form-control font-monospace" id="templateInput" rows="12" style="font-size:.82rem"></textarea>
+                  <textarea class="form-control font-monospace template-input" id="templateInput" rows="12"></textarea>
                 </div>
-                <div class="col-md-6">
+                <div class="col-md-6 d-flex flex-column">
                   <span class="form-label d-block">Preview <span class="text-muted fw-normal">(sample buyer)</span></span>
-                  <div class="template-preview">
+                  <div class="template-preview flex-fill d-flex flex-column">
                     <div class="template-preview-head"><span class="avatar" aria-hidden="true">SZ</span><strong class="text-white">Sparkz Hub</strong> <span>Today at 9:41 PM</span></div>
-                    <div id="templatePreview"></div>
+                    <div id="templatePreview" class="flex-fill overflow-auto"></div>
                   </div>
                 </div>
               </div>
@@ -168,28 +169,30 @@
                     <div class="flex-grow-1">
                       <div class="fw-semibold">Upload backup file</div>
                       <div class="small text-muted">Replaces all current data with the backed-up file</div>
+                      <input type="file" class="form-control mt-2" id="importBackupFile" accept=".json">
                     </div>
                   </div>
-                  <input type="file" class="form-control mt-2" id="importBackupFile" accept=".json">
                 </div>
                 <div class="col-md-6">
                   <div class="method-row h-100">
                     <span class="method-logo" style="background:var(--sz-muted)" aria-hidden="true"><i class="bi bi-hdd fs-5"></i></span>
-                    <div class="flex-grow-1">
-                      <div class="fw-semibold">Automatic backups</div>
-                      <div class="small text-muted">Preference saved. Automatic backups will run once a backend is connected.</div>
-                    </div>
-                    <div class="form-check form-switch d-inline-block">
-                      <input class="form-check-input" type="checkbox" role="switch" id="autoBackup">
-                      <label class="form-check-label visually-hidden" for="autoBackup">Enable automatic backups</label>
+                    <div class="flex-grow-1 d-flex align-items-center justify-content-between">
+                      <div>
+                        <div class="fw-semibold">Automatic backups</div>
+                        <div class="small text-muted">Preference saved. Automatic backups will run once a backend is connected.</div>
+                      </div>
+                      <div class="form-check form-switch d-inline-block m-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="autoBackup">
+                        <label class="form-check-label visually-hidden" for="autoBackup">Enable automatic backups</label>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
               <div class="danger-zone d-flex flex-wrap align-items-center justify-content-between gap-3">
                 <div>
-                  <div class="fw-semibold">Reset sample data</div>
-                  <div class="small text-muted">Restore the prototype’s original sample orders. Your changes will be lost.</div>
+                  <div class="fw-semibold">Reset all data</div>
+                  <div class="small text-muted">Delete all orders, parcels and settings. This cannot be undone.</div>
                 </div>
                 <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#resetModal">Reset data</button>
               </div>
@@ -206,7 +209,7 @@
         <div class="modal-body text-center p-4">
           <div class="empty-icon" style="background:#fdecee;color:#c0344a" aria-hidden="true"><i class="bi bi-arrow-counterclockwise"></i></div>
           <h2 class="h5 fw-bold" id="resetTitle">Reset all data?</h2>
-          <p class="text-muted mb-0">All buyer entries, parcels and settings return to the original sample data.</p>
+          <p class="text-muted mb-0">Delete all orders, parcels and settings. This cannot be undone.</p>
         </div>
         <div class="modal-footer justify-content-center border-0 pt-0 pb-4">
           <button type="button" class="btn btn-light-soft px-4" data-bs-dismiss="modal">Cancel</button>

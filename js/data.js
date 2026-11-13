@@ -1,7 +1,7 @@
 /* Sparkz Hub — mock data store (frontend prototype, persisted to localStorage) */
 const SparkzStore = (() => {
   const STORAGE_KEY = 'sparkz-hub:v1';
-  const STORE_VERSION = 7; // ISF rates keyed by item type instead of parcel prefix
+  const STORE_VERSION = 8; // Parcel DoP (payment deadline) stored on each batch
 
   const PAYMENT_STATUSES = ['Pending', 'Paid', 'Cancelled'];
   const PARCEL_STATUSES = ['Secured', 'Arrived in KR', 'Arrived in CN', 'Arrived in JP', 'Arrived in PH'];
@@ -19,13 +19,6 @@ const SparkzStore = (() => {
   /* Defaults for the settings keys. Old saved data gets these keys merged in on
      load, without touching existing entries, batches or prefixes. ISF rates no
      longer live here — they live on each ISF sheet (sheet.rates). */
-  const DEFAULT_PAYMENT_METHODS = [
-    { id: 'pm-1', name: 'GCash', accountName: 'Sparkz Hub', accountNumber: '0917 •••• 482', enabled: true },
-    { id: 'pm-2', name: 'Maya', accountName: 'Sparkz Hub', accountNumber: '0998 •••• 115', enabled: true },
-    { id: 'pm-3', name: 'BPI', accountName: 'S. Hub Trading', accountNumber: '•••• •••• 2031', enabled: false },
-  ];
-
-  const DEFAULT_PAYMENT_INSTRUCTIONS = 'Please send your proof of payment in your ticket.';
 
   const DEFAULT_TEMPLATE = `Hi @{username}!
 
@@ -36,16 +29,17 @@ Here is your order confirmation for parcel {order_code}:
 
 TOTAL: {total}
 Payment status: {payment_status}
+Please pay on or before: {dop}
 
 Pay via: {payment_methods}
 
 Please send your proof of payment in your ticket. Thank you!`;
 
-  const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}'];
+  const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}', '{dop}'];
 
   /* Default ISF rates for a brand-new sheet when there is no previous sheet to
-     copy from: PC is ₱20 per item, every other type is blank (null = the proxy
-     decides, amount typed in Others on the sheet). Keyed by ISF type id. */
+     copy from: PC is ₱20 per item, every other type is blank (null = no rate
+     set for this type on the sheet). Keyed by ISF type id. */
   const defaultSheetRates = () => {
     const rates = {};
     (state.settings.isfTypes || DEFAULT_ISF_TYPES).forEach((type) => {
@@ -58,77 +52,49 @@ Please send your proof of payment in your ticket. Thank you!`;
   const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
   const today = () => new Date().toISOString().slice(0, 10);
 
-  function seed() {
-    const now = Date.now();
-    let counter = 0;
-    /* isfType: one of the configured ISF type ids (pc = regular pieces;
-       album/standee/wappen = priced by hand in Others). Legacy 'other' is
-       migrated to 'album' — see migrate(). */
-    const item = (name, qty, price, isfType = 'pc', description = '') => ({ name, qty, price, isfType, description });
-    const entry = (orderCode, username, items, paymentStatus, parcelStatus, remarks = '') => {
-      counter += 1;
-      return {
-        id: `e${counter}`,
-        orderCode,
-        username,
-        items,
-        paymentStatus,
-        parcelStatus,
-        remarks,
-        createdAt: now - (60 - counter) * 3600 * 1000,
-      };
-    };
+  /* Validate 'YYYY-MM-DD' as a real calendar date, so '2026-02-30' is rejected. */
+  function isIsoDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
+    const d = new Date(value);
+    const [y, m, day] = String(value).split('-').map(Number);
+    return Number.isFinite(d.getTime()) &&
+      d.getUTCFullYear() === y &&
+      d.getUTCMonth() + 1 === m &&
+      d.getUTCDate() === day;
+  }
 
+  /* Format an ISO date as 'Nov 20, 2026' for parcel DoP display. */
+  function formatDate(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+    if (!m) return '';
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function seed() {
     return {
       settings: {
         version: STORE_VERSION,
         prefixes: [
-          { prefix: 'KR2', label: 'Korea Batch 2', nextNumber: 4, padding: 3 },
+          { prefix: 'KR2', label: 'Korea Batch 2', nextNumber: 1, padding: 3 },
           { prefix: 'CN2', label: 'China Batch 2', nextNumber: 1, padding: 3 },
           { prefix: 'JP2', label: 'Japan Batch 2', nextNumber: 1, padding: 3 },
         ],
         defaultPrefix: 'KR2',
         profile: {
-          name: 'Sparkz Admin',
-          handle: 'sparkz.hub',
-          email: 'hello@sparkzhub.ph',
+          name: '',
+          handle: '',
+          email: '',
         },
-        paymentMethods: [...DEFAULT_PAYMENT_METHODS],
-        paymentInstructions: DEFAULT_PAYMENT_INSTRUCTIONS,
+        paymentMethods: [],
+        paymentInstructions: '',
         confirmationTemplate: DEFAULT_TEMPLATE,
         isfTypes: [...DEFAULT_ISF_TYPES],
         autoBackup: false,
       },
-      batches: [
-        { code: 'KR2-001', prefix: 'KR2', createdAt: now - 40 * 86400000 },
-        { code: 'KR2-002', prefix: 'KR2', createdAt: now - 21 * 86400000 },
-        { code: 'KR2-003', prefix: 'KR2', createdAt: now - 6 * 86400000 },
-      ],
-      currentBatch: 'KR2-003',
-      entries: [
-        entry('KR2-001', 'seoyeon', [
-          item('Seoyeon Lovelu Sweater Wink', 1, 248, 'pc', 'Size M, wink print'),
-          item('Lovelu Pink Keyring', 2, 124, 'album'),
-        ], 'Paid', 'Secured'),
-        entry('KR2-001', 'minji', [item('NewJeans Photocard Set', 1, 250, 'pc', 'Random 5 pcs')], 'Pending', 'Secured'),
-        entry('KR2-001', 'jisoo', [item('Blackpink Born Pink Album', 2, 400, 'album', 'Standard ver.')], 'Paid', 'Arrived in PH'),
-        entry('KR2-001', 'haerin', [
-          item('Haerin Plush Keychain', 1, 320, 'pc'),
-          item('Lightstick Pouch', 1, 180, 'pc', 'Pastel pink'),
-        ], 'Paid', 'Secured'),
-
-        entry('KR2-002', 'yuna', [item('Wonyoung Selca Photocard', 3, 85, 'pc')], 'Pending', 'Arrived in KR'),
-        entry('KR2-002', 'chaewon', [item('Le Sserafim Season’s Greetings 2027', 1, 1450, 'pc')], 'Paid', 'Arrived in KR'),
-        entry('KR2-002', 'daniela', [item('Fansign Lucky Draw Set', 1, 560, 'album')], 'Cancelled', 'Arrived in KR', 'Buyer backed out — slot reopened.'),
-        entry('KR2-002', 'hanni', [item('Mini Album (Weverse ver.)', 2, 520, 'album')], 'Pending', 'Arrived in KR'),
-
-        entry('KR2-003', 'wonyoung', [item('IVE Switch Album', 1, 690, 'album', 'Photobook ver.')], 'Paid', 'Secured'),
-        entry('KR2-003', 'karina', [item('aespa Armageddon Poster', 2, 150, 'album')], 'Pending', 'Secured', 'Pahabol — added after first cutoff.'),
-        entry('KR2-003', 'sakura', [
-          item('Hologram Photocard', 4, 60, 'pc'),
-          item('Toploader Set', 1, 95, 'pc', 'Clear, 10 pcs'),
-        ], 'Paid', 'Secured'),
-      ],
+      batches: [],
+      currentBatch: null,
+      entries: [],
       isfSheets: [],
     };
   }
@@ -248,7 +214,14 @@ Please send your proof of payment in your ticket. Thank you!`;
         if (i.isfType === undefined) i.isfType = 'pc';
       });
     });
+    /* Backfill the parcel DoP field on batches saved before it existed. */
+    const batches = Array.isArray(state.batches) ? state.batches : [];
+    let batchesDirty = false;
+    batches.forEach((b) => {
+      if (b.dop === undefined) { b.dop = ''; batchesDirty = true; }
+    });
     const sheets = Array.isArray(state.isfSheets) ? state.isfSheets : [];
+    let sheetsDirty = false;
     sheets.forEach((sheet) => {
       const oldRates = sheet.rates || {};
       const rates = {};
@@ -269,18 +242,93 @@ Please send your proof of payment in your ticket. Thank you!`;
           row.qtyOverrides.pc = row.qtyOverrides[oldKey];
           delete row.qtyOverrides[oldKey];
         }
+        /* The 'Others' manual amount no longer exists: drop any saved value so
+           unlocked rows stop carrying it. */
+        if ('others' in row) { delete row.others; sheetsDirty = true; }
       });
-      /* Locked sheets keep a frozen snapshot in the old (prefix-keyed) shape.
-         Recompute it under the new model and re-lock, so the sheet stays
-         read-only and its snapshot matches the new columns. I chose recompute
-         + re-lock over a separate legacy render path: one code path, no stale
-         snapshot shapes to carry forward. */
+      /* Locked sheets keep a frozen snapshot. Recompute it under the new model
+         and re-lock, so the sheet stays read-only and its snapshot matches the
+         new columns. The recomputed snapshot drops the removed Others column,
+         so locked totals stay consistent without a separate legacy render path.
+         I chose recompute + re-lock over a separate legacy render path: one
+         code path, no stale snapshot shapes to carry forward. */
       if (sheet.locked) sheet.snapshot = computeIsfSheet(sheet, entries);
     });
     state.isfSheets = sheets;
+    if (sheetsDirty || batchesDirty) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* no-op */ }
+    }
     state = mergeSettingsDefaults(state);
+    repairCorruptedData(state);
     if (!Array.isArray(state.isfSheets)) state.isfSheets = [];
     return state;
+  }
+
+  /* Repair data corrupted by the old createBatch bug: NaN nextNumbers and
+     malformed batch codes such as KR2-NaN / KR2-null. Runs on load via
+     migrate(); never wipes real entries — only renumbers or drops unused bad
+     batches, and persists the repair. */
+  function repairCorruptedData(state) {
+    const settings = state.settings || {};
+    const prefixes = Array.isArray(settings.prefixes) ? settings.prefixes : [];
+    const batches = Array.isArray(state.batches) ? state.batches : [];
+    const entries = Array.isArray(state.entries) ? state.entries : [];
+    const sheets = Array.isArray(state.isfSheets) ? state.isfSheets : [];
+    let dirty = false;
+
+    /* 1. Prefix nextNumber must be a finite integer >= 1; otherwise derive it
+       from the existing batches for that prefix, or reset to 1. */
+    prefixes.forEach((p) => {
+      if (Number.isFinite(p.nextNumber) && p.nextNumber >= 1) return;
+      const nums = batches
+        .filter((b) => b.prefix === p.prefix)
+        .map((b) => {
+          const m = String(b.code).match(/-(\d+)$/);
+          return m ? parseInt(m[1], 10) : 0;
+        })
+        .filter((n) => Number.isFinite(n) && n >= 1);
+      const next = nums.length ? Math.max(...nums) + 1 : 1;
+      if (p.nextNumber !== next) { dirty = true; p.nextNumber = next; }
+    });
+
+    /* 2. Malformed batch codes (not PREFIX-NNN): drop unused ones, renumber
+       used ones and move their entries, currentBatch and sheet parcel codes. */
+    batches.forEach((b) => {
+      const oldCode = String(b.code);
+      if (/^[A-Z0-9]+-\d+$/.test(oldCode)) return;
+      const prefix = b.prefix || oldCode.split('-')[0];
+      const p = prefixes.find((x) => x.prefix === prefix) || { prefix, nextNumber: 1, padding: 3 };
+      const used = entries.filter((e) => e.orderCode === oldCode);
+      if (!used.length) { dirty = true; b.__dead = true; return; }
+      let number = Math.max(1, Math.floor(Number(p.nextNumber)) || 1);
+      let next = `${prefix}-${String(number).padStart(p.padding || 3, '0')}`;
+      while (batches.some((x) => x.code === next) || entries.some((e) => e.orderCode === next)) {
+        number += 1;
+        next = `${prefix}-${String(number).padStart(p.padding || 3, '0')}`;
+      }
+      dirty = true;
+      b.code = next;
+      b.prefix = prefix;
+      p.nextNumber = number + 1;
+      used.forEach((e) => { e.orderCode = next; });
+      if (state.currentBatch === oldCode) state.currentBatch = next;
+      sheets.forEach((s) => {
+        s.parcelCodes = (s.parcelCodes || []).map((c) => c === oldCode ? next : c);
+      });
+    });
+    state.batches = batches.filter((b) => !b.__dead).map((b) => { delete b.__dead; return b; });
+
+    /* 3. currentBatch must point to an existing batch, else the newest or null. */
+    const codes = new Set(state.batches.map((b) => b.code));
+    if (state.currentBatch && !codes.has(state.currentBatch)) {
+      const latest = state.batches[state.batches.length - 1];
+      state.currentBatch = latest ? latest.code : null;
+      dirty = true;
+    }
+
+    if (dirty) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* no-op */ }
+    }
   }
 
   function load() {
@@ -313,8 +361,8 @@ Please send your proof of payment in your ticket. Thank you!`;
      non-cancelled entry in the sheet's parcels, builds one row: a qty column
      and a total column per item type that actually appears in those entries,
      ordered by getIsfTypes() and honoring qty overrides keyed by type id.
-     total = qty × rate, or '—' when the type has no rate. Keeps the Others,
-     Remarks, Status and row-total columns. */
+     total = qty × rate, or '—' when the type has no rate. Keeps the Remarks,
+     Status and row-total columns. */
   function computeIsfSheet(sheet, entries) {
     const types = (state.settings.isfTypes || []).filter((type) =>
       entries.some(
@@ -343,7 +391,6 @@ Please send your proof of payment in your ticket. Thank you!`;
     const byType = {};
     types.forEach((type) => { byType[type.id] = { qty: 0, boxTotal: 0 }; });
 
-    let othersTotal = 0;
     let grandTotal = 0;
     let paidTotal = 0;
 
@@ -387,12 +434,10 @@ Please send your proof of payment in your ticket. Thank you!`;
         rateRows.push({ type: type.id, label: type.label, qty, boxTotal, overridden });
       });
 
-      const others = round2(Number(persisted.others) || 0);
       const remarks = String(persisted.remarks || '');
       const status = persisted.status || 'Pending';
-      const total = round2(rateSubtotal + others);
+      const total = round2(rateSubtotal);
 
-      othersTotal += others;
       grandTotal += total;
       if (status === 'Paid') paidTotal += total;
 
@@ -400,7 +445,6 @@ Please send your proof of payment in your ticket. Thank you!`;
         key,
         username: group.username,
         rates: rateRows,
-        others,
         remarks,
         status,
         rateSubtotal: round2(rateSubtotal),
@@ -424,7 +468,6 @@ Please send your proof of payment in your ticket. Thank you!`;
       rows,
       totals: {
         byType,
-        othersTotal: round2(othersTotal),
         grandTotal: round2(grandTotal),
         paidTotal: round2(paidTotal),
         outstanding: round2(grandTotal - paidTotal),
@@ -495,7 +538,7 @@ Please send your proof of payment in your ticket. Thank you!`;
       sheetRates = ensureKeys(clone(rates)); // passed in from the sheet modal
     } else if (lastSheet && lastSheet.rates) {
       /* New sheets prefill from the most recent sheet's rates. Types missing
-         from that sheet start blank (null = billed by hand in Others). */
+         from that sheet start blank (null = no rate set for that type). */
       sheetRates = ensureKeys(clone(lastSheet.rates));
     } else {
       sheetRates = defaults; // PC defaults to ₱20, everything else blank
@@ -543,7 +586,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     const sheet = state.isfSheets.find((s) => s.id === id);
     if (!sheet) return null;
     const key = normalizeUsername(username);
-    if (!sheet.rows[key]) sheet.rows[key] = { qtyOverrides: {}, others: 0, remarks: '', status: 'Pending' };
+    if (!sheet.rows[key]) sheet.rows[key] = { qtyOverrides: {}, remarks: '', status: 'Pending' };
     const row = sheet.rows[key];
     for (const [field, value] of Object.entries(partial || {})) {
       if (field === 'qtyOverrides') {
@@ -551,7 +594,9 @@ Please send your proof of payment in your ticket. Thank you!`;
         for (const [k, v] of Object.entries(row.qtyOverrides)) {
           if (v == null) delete row.qtyOverrides[k];
         }
-      } else {
+      } else if (field !== 'others') {
+        /* The 'Others' manual amount no longer exists; ignore it if saved data
+           still carries it. */
         row[field] = value;
       }
     }
@@ -608,11 +653,13 @@ Please send your proof of payment in your ticket. Thank you!`;
   function nextCodeFor(prefixKey) {
     const prefix = state.settings.prefixes.find((p) => p.prefix === prefixKey);
     if (!prefix) return null;
-    let number = prefix.nextNumber;
+    let number = Math.max(1, Math.floor(Number(prefix.nextNumber)) || 1);
     let code = formatOrderCode(prefix, number);
+    let guard = 0;
     while (state.batches.some((b) => b.code === code)) {
       number += 1;
       code = formatOrderCode(prefix, number);
+      if (++guard > 10000) return null; // never spin forever on a corrupt nextNumber
     }
     return code;
   }
@@ -633,8 +680,9 @@ Please send your proof of payment in your ticket. Thank you!`;
     const code = nextCodeFor(prefixKey);
     if (!code) return null;
     const prefix = state.settings.prefixes.find((p) => p.prefix === prefixKey);
-    const number = parseInt(String(code).slice(prefix.length + 1), 10);
-    state.batches.push({ code, prefix: prefixKey, createdAt: Date.now() });
+    const number = parseInt(String(code).split('-').pop(), 10);
+    if (!Number.isFinite(number) || number < 1) return null;
+    state.batches.push({ code, prefix: prefixKey, createdAt: Date.now(), dop: '' });
     prefix.nextNumber = number + 1;
     state.currentBatch = code;
     persist();
@@ -646,6 +694,22 @@ Please send your proof of payment in your ticket. Thank you!`;
       state.currentBatch = code;
       persist();
     }
+  }
+
+  function getBatch(code) {
+    const batch = state.batches.find((b) => b.code === code);
+    return batch ? clone(batch) : null;
+  }
+
+  /* Set a parcel's payment deadline: '' or a real 'YYYY-MM-DD' date.
+     Returns false for an unknown parcel or an invalid date. */
+  function setBatchDop(code, dop) {
+    const batch = state.batches.find((b) => b.code === code);
+    if (!batch) return false;
+    if (dop !== '' && !isIsoDate(dop)) return false;
+    batch.dop = dop;
+    persist();
+    return true;
   }
 
   function addEntry(data) {
@@ -708,7 +772,10 @@ Please send your proof of payment in your ticket. Thank you!`;
   }
 
   function savePrefixes(list) {
-    state.settings.prefixes = list;
+    state.settings.prefixes = list.map((p) => ({
+      ...p,
+      nextNumber: Math.max(1, Math.floor(Number(p.nextNumber)) || 1),
+    }));
     persist();
   }
 
@@ -773,11 +840,13 @@ Please send your proof of payment in your ticket. Thank you!`;
     TEMPLATE_PLACEHOLDERS,
     entryTotal,
     itemCount,
+    formatDate,
     computeIsfSheet,
     normalizeUsername,
     getEntries: () => clone(state.entries),
     getEntry: (id) => clone(state.entries.find((e) => e.id === id) || null),
     getBatches: () => clone(state.batches),
+    getBatch,
     getCurrentBatch: () => state.currentBatch,
     getSettings: () => clone(state.settings),
     getPrefixes,
@@ -789,6 +858,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     previewCode,
     createBatch,
     setCurrentBatch,
+    setBatchDop,
     addEntry,
     updateEntry,
     deleteEntry,
