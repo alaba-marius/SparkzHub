@@ -157,7 +157,7 @@ body {
 .brand-sub { font-size: 0.72rem; color: var(--sz-muted); font-weight: 500; }
 
 .nav-section {
-  font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  font-size: 0.68rem; font-weight: 700;
   color: #a2969c; margin: 1.5rem 0.75rem 0.5rem;
 }
 .sidebar-nav { gap: 2px; }
@@ -180,7 +180,7 @@ body {
   background: var(--sz-pink-50);
   border: 1px solid var(--sz-pink-100);
 }
-.sidebar-batch-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sz-pink-700); margin: 0; }
+.sidebar-batch-label { font-size: 0.7rem; font-weight: 700; color: var(--sz-pink-700); margin: 0; }
 .sidebar-batch-code { font-size: 1.35rem; font-weight: 800; margin: 0.15rem 0 0; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .sidebar-batch-meta { font-size: 0.8rem; color: var(--sz-muted); margin: 0 0 0.75rem; }
 
@@ -206,7 +206,7 @@ body {
 .avatar-lg { width: 38px; height: 38px; font-size: 0.85rem; background: var(--sz-ink); color: #fff; border: 0; }
 
 /* ---------- Page header ---------- */
-.eyebrow { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sz-pink-600); margin-bottom: 0.25rem; }
+.eyebrow { font-size: 0.72rem; font-weight: 700; color: var(--sz-pink-600); margin-bottom: 0.25rem; }
 .page-title { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
 @media (min-width: 768px) { .page-title { font-size: 2rem; } }
 .page-subtitle { color: var(--sz-muted); margin: 0.25rem 0 0; max-width: 60ch; }
@@ -230,13 +230,13 @@ body {
   position: relative; z-index: 1;
 }
 .summary-body { position: relative; z-index: 1; }
-.summary-label { font-size: 0.8125rem; font-weight: 700; color: var(--sz-muted); margin: 0; text-transform: uppercase; letter-spacing: 0.06em; }
+.summary-label { font-size: 0.8125rem; font-weight: 700; color: var(--sz-muted); margin: 0; }
 .summary-value { font-size: 2.25rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin: 0.25rem 0 0.25rem; font-variant-numeric: tabular-nums; }
 .summary-caption { font-size: 0.8125rem; color: var(--sz-muted); margin: 0; }
 .summary-caption strong { color: var(--accent); font-weight: 700; }
 
 .stat-card { padding: 1rem 1.25rem; height: 100%; }
-.stat-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--sz-muted); margin: 0; }
+.stat-label { font-size: 0.75rem; font-weight: 700; color: var(--sz-muted); margin: 0; }
 .stat-value { font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; margin: 0.25rem 0 0; font-variant-numeric: tabular-nums; }
 .stat-value.is-placeholder { color: #b5a9af; }
 .stat-note { font-size: 0.78rem; color: var(--sz-muted); margin: 0.25rem 0 0; }
@@ -307,7 +307,7 @@ body {
 .batch-meta { font-size: 0.8rem; color: var(--sz-muted); }
 .batch-stats { display: flex; align-items: center; gap: 1.25rem; margin-right: 0.5rem; }
 .mini-stat { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
-.mini-stat-label { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #a2969c; }
+.mini-stat-label { font-size: 0.68rem; font-weight: 700; color: #a2969c; }
 .mini-stat-value { font-weight: 700; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .mini-stat-value.is-paid { color: #1f7a4d; }
 .mini-stat-value.is-pending { color: #9a5600; }
@@ -340,7 +340,7 @@ body {
 .cell-parcel { grid-area: parcel; justify-self: end; }
 .cell-total { grid-area: total; display: flex; justify-content: space-between; align-items: baseline; padding-top: 0.5rem; border-top: 1px dashed var(--sz-border); }
 .cell-actions { grid-area: actions; justify-self: end; }
-.cell-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #a2969c; }
+.cell-label { font-size: 0.72rem; font-weight: 700; color: #a2969c; }
 
 .buyer-username { font-weight: 700; word-break: break-word; }
 .buyer-sub { font-size: 0.78rem; color: var(--sz-muted); }
@@ -348,7 +348,7 @@ body {
 
 .buyer-head {
   display: none;
-  font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #a2969c;
+  font-size: 0.68rem; font-weight: 700; color: #a2969c;
   background: #fcf9fa;
   padding-top: 0.6rem; padding-bottom: 0.6rem;
 }
@@ -557,7 +557,7 @@ body {
   border-radius: var(--sz-radius);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
 }
-.total-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #f3b3cc; margin: 0; }
+.total-label { font-size: 0.75rem; font-weight: 700; color: #f3b3cc; margin: 0; }
 .total-value { font-size: 2.25rem; font-weight: 800; letter-spacing: -0.02em; margin: 0.1rem 0 0; font-variant-numeric: tabular-nums; line-height: 1.1; }
 @media (min-width: 768px) { .total-value { font-size: 2.5rem; } }
 .total-meta { font-size: 0.8125rem; color: #cfc4ca; margin: 0.25rem 0 0; }
@@ -607,7 +607,7 @@ body {
 /* ---------- Tables (ISF / Settings) ---------- */
 .table-sz { --bs-table-bg: transparent; margin: 0; font-size: 0.875rem; }
 .table-sz thead th {
-  font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #a2969c;
+  font-size: 0.7rem; font-weight: 700; color: #a2969c;
   background: #fcf9fa; border-bottom: 1px solid var(--sz-border); padding: 0.75rem 1rem; white-space: nowrap;
 }
 .table-sz td { padding: 0.85rem 1rem; border-color: var(--sz-border); vertical-align: middle; }
@@ -635,8 +635,6 @@ body {
   display: none;
   font-size: 0.7rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: #a2969c;
 }
 @media (min-width: 768px) { .prefix-table-header { display: contents; } }

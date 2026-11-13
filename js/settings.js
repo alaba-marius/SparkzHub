@@ -78,7 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const isDefault = p.prefix === defaultPrefix;
     return `
       <div class="prefix-row" data-index="${i}">
-        <div class="cell"><label class="form-label visually-hidden">Prefix</label><input class="form-control form-control-sm font-monospace text-uppercase" data-field="prefix" value="${escapeHtml(p.prefix)}" maxlength="6"></div>
+        <div class="cell"><label class="form-label visually-hidden">Prefix</label><input class="form-control form-control-sm font-monospace" data-field="prefix" value="${escapeHtml(p.prefix)}" maxlength="6"></div>
         <div class="cell"><label class="form-label visually-hidden">Label</label><input class="form-control form-control-sm" data-field="label" value="${escapeHtml(p.label)}"></div>
         <div class="cell"><label class="form-label visually-hidden">Next number</label><input type="number" class="form-control form-control-sm" data-field="nextNumber" min="1" value="${p.nextNumber}"></div>
         <div class="cell"><label class="form-label visually-hidden">Preview</label><input class="form-control form-control-sm prefix-preview" data-field="preview" readonly value="${escapeHtml(draftPreview(p))}"></div>
