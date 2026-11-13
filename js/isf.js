@@ -95,6 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <li><button class="dropdown-item" id="menuEdit">Edit details</button></li>
       <li><button class="dropdown-item" id="menuLock">${locked ? 'Unlock sheet' : 'Lock sheet'}</button></li>
       <li><hr class="dropdown-divider"></li>
+      <li><button class="dropdown-item" id="menuXlsx">Export Excel (.xlsx)</button></li>
       <li><button class="dropdown-item" id="menuCsv">Export CSV</button></li>
       <li><button class="dropdown-item text-danger" id="menuDelete">Delete sheet</button></li>`;
   }
@@ -318,6 +319,60 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast('ISF sheet exported as CSV.');
   };
 
+  /* Lazy-load ExcelJS from the CDN on first Excel export (not on page load).
+     Resolves to the ExcelJS global, or rejects when the script fails to load. */
+  let exceljsPromise = null;
+  const loadExceljs = () => {
+    if (exceljsPromise) return exceljsPromise;
+    exceljsPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+      script.onload = () => resolve(window.exceljs || window.ExcelJS);
+      script.onerror = () => {
+        exceljsPromise = null; // allow a retry when the connection recovers
+        reject(new Error('Couldn\'t load the Excel exporter.'));
+      };
+      document.head.appendChild(script);
+    });
+    return exceljsPromise;
+  };
+
+  const doXlsxExport = async () => {
+    const sheet = findSheet(activeId);
+    if (!sheet) return;
+    let ExcelJS;
+    try {
+      ExcelJS = await loadExceljs();
+    } catch {
+      showToast("Couldn't load the Excel exporter. Check your internet connection.", { variant: 'danger' });
+      return;
+    }
+    if (!ExcelJS) {
+      showToast("Couldn't load the Excel exporter. Check your internet connection.", { variant: 'danger' });
+      return;
+    }
+    try {
+      const entries = SparkzStore.getEntries();
+      const locked = Boolean(sheet.locked);
+      const viewData = locked && sheet.snapshot ? sheet.snapshot : SparkzStore.computeIsfSheet(sheet, entries);
+      const workbook = SparkzIsfExport.buildWorkbook(ExcelJS, sheet, viewData, entries, {
+        normalizeUsername: SparkzStore.normalizeUsername,
+      });
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement('a'), { href: url, download: `${safeTitle(sheet.title)}.xlsx` });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast('ISF sheet exported as Excel.');
+    } catch (error) {
+      console.error(error);
+      showToast("Couldn't build the Excel file: " + error.message, { variant: 'danger' });
+    }
+  };
+
   const safeTitle = (title) => String(title).replace(/[^a-z0-9]+/gi, '_').replace(/^_+|_+$/g, '') || 'isf-sheet';
 
   const prepareDelete = () => {
@@ -340,6 +395,7 @@ document.addEventListener('DOMContentLoaded', () => {
     bootstrap.Dropdown.getInstance(menuBtn)?.hide();
     if (btn.id === 'menuEdit') openModal();
     else if (btn.id === 'menuLock') toggleLock();
+    else if (btn.id === 'menuXlsx') doXlsxExport();
     else if (btn.id === 'menuCsv') doExport();
     else if (btn.id === 'menuDelete') prepareDelete();
   });
