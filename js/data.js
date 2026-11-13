@@ -1,9 +1,44 @@
 /* Sparkz Hub — mock data store (frontend prototype, persisted to localStorage) */
 const SparkzStore = (() => {
   const STORAGE_KEY = 'sparkz-hub:v1';
+  const STORE_VERSION = 3;
 
   const PAYMENT_STATUSES = ['Pending', 'Paid', 'Cancelled'];
   const PARCEL_STATUSES = ['Secured', 'Arrived in KR', 'Arrived in CN', 'Arrived in JP', 'Arrived in PH'];
+
+  /* Defaults for the settings keys added in Phase 1. Old saved data gets these
+     keys merged in on load, without touching existing entries, batches or prefixes. */
+  const DEFAULT_PAYMENT_METHODS = [
+    { id: 'pm-1', name: 'GCash', accountName: 'Sparkz Hub', accountNumber: '0917 •••• 482', enabled: true },
+    { id: 'pm-2', name: 'Maya', accountName: 'Sparkz Hub', accountNumber: '0998 •••• 115', enabled: true },
+    { id: 'pm-3', name: 'BPI', accountName: 'S. Hub Trading', accountNumber: '•••• •••• 2031', enabled: false },
+  ];
+
+  const DEFAULT_ISF_RATES = [
+    { id: 'isf-1', route: 'Korea → Philippines', rate: '', unit: 'per kg' },
+    { id: 'isf-2', route: 'China → Philippines', rate: '', unit: 'per kg' },
+    { id: 'isf-3', route: 'Japan → Philippines', rate: '', unit: 'per kg' },
+  ];
+
+  const DEFAULT_PAYMENT_INSTRUCTIONS = 'Please send your proof of payment in your ticket.';
+
+  const DEFAULT_TEMPLATE = `Hi @{username}!
+
+Thank you for joining Sparkz Hub GO.
+Here is your order confirmation for parcel {order_code}:
+
+{items}
+
+TOTAL: {total}
+Payment status: {payment_status}
+
+Pay via: {payment_methods}
+
+Please send your proof of payment in your ticket. Thank you!`;
+
+  const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}'];
+
+  const clone = (value) => JSON.parse(JSON.stringify(value));
 
   function seed() {
     const now = Date.now();
@@ -24,21 +59,29 @@ const SparkzStore = (() => {
     };
 
     return {
-      version: 1,
       settings: {
-        prefix: 'KR2',
-        prefixes: ['KR2', 'CN2', 'JP2'],
-        padding: 3,
+        version: STORE_VERSION,
+        prefixes: [
+          { prefix: 'KR2', label: 'Korea Batch 2', nextNumber: 4, padding: 3 },
+          { prefix: 'CN2', label: 'China Batch 2', nextNumber: 1, padding: 3 },
+          { prefix: 'JP2', label: 'Japan Batch 2', nextNumber: 1, padding: 3 },
+        ],
+        defaultPrefix: 'KR2',
         profile: {
           name: 'Sparkz Admin',
           handle: 'sparkz.hub',
           email: 'hello@sparkzhub.ph',
         },
+        paymentMethods: [...DEFAULT_PAYMENT_METHODS],
+        paymentInstructions: DEFAULT_PAYMENT_INSTRUCTIONS,
+        isfRates: [...DEFAULT_ISF_RATES],
+        confirmationTemplate: DEFAULT_TEMPLATE,
+        autoBackup: false,
       },
       batches: [
-        { code: 'KR2-001', createdAt: now - 40 * 86400000 },
-        { code: 'KR2-002', createdAt: now - 21 * 86400000 },
-        { code: 'KR2-003', createdAt: now - 6 * 86400000 },
+        { code: 'KR2-001', prefix: 'KR2', createdAt: now - 40 * 86400000 },
+        { code: 'KR2-002', prefix: 'KR2', createdAt: now - 21 * 86400000 },
+        { code: 'KR2-003', prefix: 'KR2', createdAt: now - 6 * 86400000 },
       ],
       currentBatch: 'KR2-003',
       entries: [
@@ -68,10 +111,75 @@ const SparkzStore = (() => {
     };
   }
 
+  /* Move old single-prefix saved data to the multiple-prefix model without losing entries. */
+  function migrateLegacyPrefixes(state) {
+    const s = state.settings || {};
+    const isOldShape =
+      s.prefix !== undefined ||
+      s.padding !== undefined ||
+      (Array.isArray(s.prefixes) && s.prefixes.some((p) => typeof p === 'string'));
+
+    if (!isOldShape) return state;
+
+    const oldPrefix = s.prefix;
+    const oldPadding = Number(s.padding) || 3;
+    const oldPrefixes = Array.isArray(s.prefixes) && s.prefixes.length
+      ? s.prefixes.filter((p) => typeof p === 'string')
+      : oldPrefix ? [oldPrefix] : [];
+    const batches = state.batches || [];
+
+    const prefixes = oldPrefixes.map((prefix) => {
+      const used = batches
+        .filter((b) => String(b.code || '').startsWith(`${prefix}-`))
+        .map((b) => parseInt(String(b.code).slice(prefix.length + 1), 10) || 0);
+      return {
+        prefix,
+        label: prefix,
+        nextNumber: (used.length ? Math.max(...used) : 0) + 1,
+        padding: oldPadding,
+      };
+    });
+
+    batches.forEach((b) => {
+      if (!b.prefix && b.code) b.prefix = String(b.code).includes('-') ? String(b.code).split('-')[0] : String(b.code);
+    });
+
+    state.settings = {
+      version: 2,
+      prefixes,
+      defaultPrefix: oldPrefix || (prefixes[0] && prefixes[0].prefix) || null,
+      profile: s.profile || {},
+    };
+    return state;
+  }
+
+  /* Merge settings keys that older saved data is missing, without touching
+     existing entries, batches or prefixes; bump the stored version when anything changed. */
+  function mergeSettingsDefaults(state) {
+    const defaults = seed().settings;
+    const s = state.settings || {};
+    let changed = false;
+    for (const key of Object.keys(defaults)) {
+      if (!(key in s)) {
+        s[key] = clone(defaults[key]);
+        changed = true;
+      }
+    }
+    state.settings = s;
+    if (changed || s.version !== STORE_VERSION) {
+      s.version = STORE_VERSION;
+    }
+    return state;
+  }
+
+  function migrate(state) {
+    return mergeSettingsDefaults(migrateLegacyPrefixes(state));
+  }
+
   function load() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
+      if (raw) return migrate(JSON.parse(raw));
     } catch (error) {
       console.warn('Sparkz Hub: could not read saved data, using sample data.', error);
     }
@@ -88,22 +196,44 @@ const SparkzStore = (() => {
     }
   }
 
-  const clone = (value) => JSON.parse(JSON.stringify(value));
   const entryTotal = (entry) => entry.items.reduce((sum, i) => sum + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
   const itemCount = (entry) => entry.items.reduce((sum, i) => sum + (Number(i.qty) || 0), 0);
 
-  function nextOrderCode() {
-    const { prefix, padding } = state.settings;
-    const used = state.batches
-      .filter((b) => b.code.startsWith(`${prefix}-`))
-      .map((b) => parseInt(b.code.slice(prefix.length + 1), 10) || 0);
-    const next = (used.length ? Math.max(...used) : 0) + 1;
-    return `${prefix}-${String(next).padStart(padding || 3, '0')}`;
+  function formatOrderCode(prefixObj, number = prefixObj.nextNumber) {
+    return `${prefixObj.prefix}-${String(number).padStart(prefixObj.padding || 3, '0')}`;
   }
 
-  function createBatch() {
-    const code = nextOrderCode();
-    state.batches.push({ code, createdAt: Date.now() });
+  function nextCodeFor(prefixKey) {
+    const prefix = state.settings.prefixes.find((p) => p.prefix === prefixKey);
+    if (!prefix) return null;
+    let number = prefix.nextNumber;
+    let code = formatOrderCode(prefix, number);
+    while (state.batches.some((b) => b.code === code)) {
+      number += 1;
+      code = formatOrderCode(prefix, number);
+    }
+    return code;
+  }
+
+  function getPrefixes() {
+    return clone(state.settings.prefixes);
+  }
+
+  function getDefaultPrefix() {
+    return state.settings.defaultPrefix;
+  }
+
+  function previewCode(prefixKey) {
+    return nextCodeFor(prefixKey);
+  }
+
+  function createBatch(prefixKey) {
+    const code = nextCodeFor(prefixKey);
+    if (!code) return null;
+    const prefix = state.settings.prefixes.find((p) => p.prefix === prefixKey);
+    const number = parseInt(String(code).slice(prefix.length + 1), 10);
+    state.batches.push({ code, prefix: prefixKey, createdAt: Date.now() });
+    prefix.nextNumber = number + 1;
     state.currentBatch = code;
     persist();
     return code;
@@ -150,9 +280,80 @@ const SparkzStore = (() => {
     persist();
   }
 
+  /* Replace arrays/strings passed in, merge objects one level deep, always persist. */
   function updateSettings(patch) {
-    state.settings = { ...state.settings, ...patch };
+    const next = { ...state.settings };
+    for (const [key, value] of Object.entries(patch)) {
+      const isObject = value !== null && typeof value === 'object' && !Array.isArray(value);
+      const existingIsObject = next[key] !== null && typeof next[key] === 'object' && !Array.isArray(next[key]);
+      if (isObject && existingIsObject) next[key] = { ...next[key], ...value };
+      else next[key] = value;
+    }
+    state.settings = next;
     persist();
+  }
+
+  /* Move an entry to another parcel. Returns false if the target parcel is missing
+     or is the entry's current one. Persists on success. */
+  function moveEntry(entryId, targetCode) {
+    const entry = state.entries.find((e) => e.id === entryId);
+    if (!entry) return false;
+    if (!state.batches.some((b) => b.code === targetCode)) return false;
+    if (entry.orderCode === targetCode) return false;
+    entry.orderCode = targetCode;
+    persist();
+    return true;
+  }
+
+  function savePrefixes(list) {
+    state.settings.prefixes = list;
+    persist();
+  }
+
+  function setDefaultPrefix(key) {
+    state.settings.defaultPrefix = key;
+    persist();
+  }
+
+  function exportBackup() {
+    return {
+      app: 'sparkz-hub',
+      version: state.settings.version,
+      exportedAt: new Date().toISOString(),
+      data: {
+        entries: clone(state.entries),
+        batches: clone(state.batches),
+        settings: clone(state.settings),
+        currentBatch: state.currentBatch,
+      },
+    };
+  }
+
+  /* Validate shape and version, then replace all data. Returns { ok } or { ok: false, error }. */
+  function importBackup(backup) {
+    try {
+      if (!backup || typeof backup !== 'object') throw new Error('Invalid backup file.');
+      if (backup.app !== 'sparkz-hub') throw new Error('Not a Sparkz Hub backup file.');
+      if (!Number.isFinite(Number(backup.version))) throw new Error('Backup version is missing.');
+      const data = backup.data;
+      if (!data || typeof data !== 'object') throw new Error('Backup data is missing.');
+      if (!Array.isArray(data.entries)) throw new Error('Backup entries are missing.');
+      if (!Array.isArray(data.batches)) throw new Error('Backup parcels are missing.');
+      if (!data.settings || typeof data.settings !== 'object' || Array.isArray(data.settings)) {
+        throw new Error('Backup settings are missing.');
+      }
+      state = {
+        entries: clone(data.entries),
+        batches: clone(data.batches),
+        settings: clone(data.settings),
+        currentBatch: data.currentBatch,
+      };
+      state.settings.version = Number(backup.version);
+      persist();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error.message || 'Failed to import backup.' };
+    }
   }
 
   function reset() {
@@ -163,6 +364,8 @@ const SparkzStore = (() => {
   return {
     PAYMENT_STATUSES,
     PARCEL_STATUSES,
+    DEFAULT_TEMPLATE,
+    TEMPLATE_PLACEHOLDERS,
     entryTotal,
     itemCount,
     getEntries: () => clone(state.entries),
@@ -170,13 +373,21 @@ const SparkzStore = (() => {
     getBatches: () => clone(state.batches),
     getCurrentBatch: () => state.currentBatch,
     getSettings: () => clone(state.settings),
-    nextOrderCode,
+    getPrefixes,
+    getDefaultPrefix,
+    formatOrderCode,
+    previewCode,
     createBatch,
     setCurrentBatch,
     addEntry,
     updateEntry,
     deleteEntry,
     updateSettings,
+    savePrefixes,
+    setDefaultPrefix,
+    moveEntry,
+    exportBackup,
+    importBackup,
     reset,
   };
 })();

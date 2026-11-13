@@ -34,40 +34,40 @@
         </div>
 
         <div class="placeholder-banner mb-4" role="note">
-          <i class="bi bi-cone-striped" aria-hidden="true"></i>
+          <i class="bi bi-info-circle" aria-hidden="true"></i>
           <div>
-            <strong class="d-block">ISF calculations are not set up yet.</strong>
-            Rates and the way ISF is split between buyers haven’t been confirmed, so ISF amounts below are placeholders. Order totals come from the Masterlist.
+            <strong class="d-block">ISF calculations aren't configured yet.</strong>
+            This page lists the buyers and items that will be billed, so the layout is ready once rates are defined in <a href="settings.html#isf">Settings → ISF Rates</a>.
           </div>
         </div>
 
         <section class="row g-3 mb-4" aria-label="ISF overview">
-          <div class="col-6 col-lg-3">
+          <div class="col-12 col-sm-6 col-lg-3">
             <div class="card-soft stat-card">
-              <p class="stat-label">Buyer entries</p>
+              <p class="stat-label">Parcels</p>
+              <p class="stat-value" id="statParcels">0</p>
+              <p class="stat-note" id="statParcelsNote">Across all Order Codes</p>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6 col-lg-3">
+            <div class="card-soft stat-card">
+              <p class="stat-label">Buyers to bill</p>
               <p class="stat-value" id="statBuyers">0</p>
-              <p class="stat-note">Active in this parcel</p>
+              <p class="stat-note" id="statBuyersNote">0 items in total</p>
             </div>
           </div>
-          <div class="col-6 col-lg-3">
+          <div class="col-12 col-sm-6 col-lg-3">
             <div class="card-soft stat-card">
-              <p class="stat-label">Order value</p>
-              <p class="stat-value" id="statValue">₱0.00</p>
-              <p class="stat-note">Excl. cancelled</p>
+              <p class="stat-label">Total ISF</p>
+              <p class="stat-value is-placeholder" id="statTotalIsf">₱ —</p>
+              <p class="stat-note">Pending ISF rates</p>
             </div>
           </div>
-          <div class="col-6 col-lg-3">
-            <div class="card-soft stat-card">
-              <p class="stat-label">ISF total</p>
-              <p class="stat-value is-placeholder">—</p>
-              <p class="stat-note">Awaiting rates</p>
-            </div>
-          </div>
-          <div class="col-6 col-lg-3">
+          <div class="col-12 col-sm-6 col-lg-3">
             <div class="card-soft stat-card">
               <p class="stat-label">ISF collected</p>
-              <p class="stat-value is-placeholder">—</p>
-              <p class="stat-note">Payment tracking soon</p>
+              <p class="stat-value is-placeholder" id="statCollectedIsf">₱ —</p>
+              <p class="stat-note">Payment tracking coming soon</p>
             </div>
           </div>
         </section>
@@ -75,8 +75,11 @@
         <div class="row g-4">
           <div class="col-xl-8">
             <section class="card-soft overflow-hidden" aria-labelledby="breakdownHeading">
-              <div class="d-flex justify-content-between align-items-center p-3 px-md-4">
-                <h2 class="card-title-sm" id="breakdownHeading">Buyer breakdown · <span id="breakdownCode">—</span></h2>
+              <div class="d-flex justify-content-between align-items-start p-3 px-md-4">
+                <div>
+                  <h2 class="card-title-sm" id="breakdownHeading">Buyer breakdown · <span id="breakdownCode">—</span></h2>
+                  <span class="text-muted small" id="breakdownNote">Cancelled entries excluded</span>
+                </div>
                 <span class="status-badge status-neutral">Preview</span>
               </div>
               <div class="table-responsive">
@@ -86,18 +89,19 @@
                       <th scope="col">Buyer</th>
                       <th scope="col" class="text-end">Items</th>
                       <th scope="col" class="text-end">Order total</th>
+                      <th scope="col">Order Code</th>
+                      <th scope="col">Parcel status</th>
                       <th scope="col" class="text-end">ISF amount</th>
-                      <th scope="col">ISF payment</th>
+                      <th scope="col" class="text-end">ISF payment</th>
                     </tr>
                   </thead>
                   <tbody id="isfRows"></tbody>
                   <tfoot>
                     <tr>
-                      <td>Total</td>
+                      <td>ISF totals</td>
                       <td class="text-end" id="footItems">0</td>
-                      <td class="text-end" id="footValue">₱0.00</td>
-                      <td class="text-end placeholder-value">—</td>
-                      <td></td>
+                      <td class="text-end fw-semibold" id="footValue">₱ —</td>
+                      <td colspan="4" class="text-end" id="footPaid">0 of 0 paid</td>
                     </tr>
                   </tfoot>
                 </table>

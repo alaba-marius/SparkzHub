@@ -33,8 +33,12 @@
         <div class="row g-4">
           <div class="col-xl-8">
             <section class="card-soft batch-banner" aria-labelledby="currentCodeLabel">
-              <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-                <div class="d-flex align-items-center gap-3">
+              <div id="newBatchBanner" class="batch-banner-new d-none" role="status" aria-live="polite">
+                <i class="bi bi-box-seam" aria-hidden="true"></i>
+                New parcel <strong id="newBatchBannerCode"></strong> created. Buyers you save now go into this parcel.
+              </div>
+              <div class="oc-row">
+                <div class="oc-heading">
                   <span class="batch-banner-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
                   <div>
                     <p class="eyebrow mb-1" id="currentCodeLabel">Current Order Code</p>
@@ -42,14 +46,19 @@
                     <p class="small text-muted mb-0" id="currentCodeMeta"></p>
                   </div>
                 </div>
-                <div class="d-flex flex-wrap align-items-end gap-2">
-                  <div>
-                    <label for="batchSelect" class="form-label small mb-1">Switch parcel</label>
-                    <select id="batchSelect" class="form-select form-select-sm" style="min-width: 140px"></select>
+                <div class="oc-controls">
+                  <div class="oc-field oc-field-parcel">
+                    <label for="batchSelect">Switch parcel</label>
+                    <select id="batchSelect" class="form-select"></select>
                   </div>
-                  <button type="button" class="btn btn-primary" id="newBatchBtn">
+                  <div class="oc-field oc-field-prefix">
+                    <label for="newBatchPrefix">Prefix</label>
+                    <select id="newBatchPrefix" class="form-select"></select>
+                  </div>
+                  <button type="button" class="btn btn-primary oc-btn" id="newBatchBtn">
                     <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add New Order Code
                   </button>
+                  <p class="oc-hint" id="nextCodePreview">Next code will be <span class="oc-hint-code" id="nextCodeText">—</span></p>
                 </div>
               </div>
               <div class="batch-banner-note">
@@ -153,23 +162,6 @@
           </aside>
         </div>
       </main>
-    </div>
-  </div>
-
-  <!-- New Order Code confirmation -->
-  <div class="modal fade" id="newBatchModal" tabindex="-1" aria-labelledby="newBatchTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content">
-        <div class="modal-body text-center p-4">
-          <div class="empty-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
-          <h2 class="h5 fw-bold" id="newBatchTitle">Start a new parcel?</h2>
-          <p class="text-muted mb-3">This creates Order Code <strong id="nextCodePreview">—</strong>. New orders will be saved there. Existing entries stay in their current parcels.</p>
-        </div>
-        <div class="modal-footer justify-content-center border-0 pt-0 pb-4">
-          <button type="button" class="btn btn-light-soft px-4" data-bs-dismiss="modal">Cancel</button>
-          <button type="button" class="btn btn-primary px-4" id="confirmNewBatch">Create Order Code</button>
-        </div>
-      </div>
     </div>
   </div>
 
