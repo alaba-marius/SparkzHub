@@ -72,22 +72,49 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('addItemBtn').addEventListener('click', () => editor.add());
 
+  const prefixSelect = document.getElementById('newBatchPrefix');
+  const nextCodeText = document.getElementById('nextCodeText');
+  const newBatchBanner = document.getElementById('newBatchBanner');
+  const newBatchBannerCode = document.getElementById('newBatchBannerCode');
+
+  function renderPrefixSelect() {
+    fillSelect(
+      prefixSelect,
+      SparkzStore.getPrefixes().map((p) => ({ value: p.prefix, label: p.prefix })),
+      { selected: SparkzStore.getDefaultPrefix() },
+    );
+    updateNextCodePreview();
+  }
+
+  function updateNextCodePreview() {
+    nextCodeText.textContent = SparkzStore.previewCode(prefixSelect.value) || '—';
+  }
+
+  function showNewBatchBanner(code) {
+    newBatchBannerCode.textContent = code;
+    newBatchBanner.classList.remove('d-none');
+  }
+
+  function hideNewBatchBanner() {
+    newBatchBanner.classList.add('d-none');
+  }
+
+  renderPrefixSelect();
+
+  document.getElementById('newBatchBtn').addEventListener('click', () => {
+    const code = SparkzStore.createBatch(prefixSelect.value);
+    if (!code) return showToast('Prefix not found.', { variant: 'danger' });
+    renderBatch();
+    updateNextCodePreview();
+    showNewBatchBanner(code);
+    showToast(`Created new Order Code <strong>${escapeHtml(code)}</strong>.`);
+  });
+
   batchSelect.addEventListener('change', () => {
+    hideNewBatchBanner();
     SparkzStore.setCurrentBatch(batchSelect.value);
     renderBatch();
     showToast(`Now adding orders to <strong>${escapeHtml(batchSelect.value)}</strong>.`, { variant: 'info' });
-  });
-
-  const newBatchModal = new bootstrap.Modal(document.getElementById('newBatchModal'));
-  document.getElementById('newBatchBtn').addEventListener('click', () => {
-    document.getElementById('nextCodePreview').textContent = SparkzStore.nextOrderCode();
-    newBatchModal.show();
-  });
-  document.getElementById('confirmNewBatch').addEventListener('click', () => {
-    const code = SparkzStore.createBatch();
-    newBatchModal.hide();
-    renderBatch();
-    showToast(`New parcel <strong>${escapeHtml(code)}</strong> created. New orders will be saved here.`);
   });
 
   form.addEventListener('submit', (event) => {
@@ -114,6 +141,7 @@ document.addEventListener('DOMContentLoaded', () => {
       `Saved <strong>@${escapeHtml(name)}</strong>’s order (${formatPeso(SparkzStore.entryTotal(entry))}) to ${escapeHtml(orderCode)}.`,
       { actionHref: `index.html?highlight=${encodeURIComponent(entry.id)}`, actionLabel: 'View in Masterlist →' },
     );
+    hideNewBatchBanner();
     resetForm();
     renderBatch();
     username.focus();

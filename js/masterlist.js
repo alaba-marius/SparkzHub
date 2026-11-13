@@ -238,6 +238,12 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('editParcel').value = entry.parcelStatus;
     document.getElementById('editRemarks').value = entry.remarks || '';
     editor.setItems(entry.items);
+
+    const moveTarget = document.getElementById('moveTarget');
+    const others = [...SparkzStore.getBatches()].reverse().filter((b) => b.code !== entry.orderCode);
+    moveTarget.innerHTML = others.map((b) => `<option value="${escapeHtml(b.code)}">${escapeHtml(b.code)}</option>`).join('');
+    document.getElementById('editMoveEntry').disabled = others.length === 0;
+
     editModal.show();
   }
 
@@ -261,6 +267,21 @@ document.addEventListener('DOMContentLoaded', () => {
     render();
     document.getElementById(`entry-${id}`)?.classList.add('is-highlight');
     showToast(`Updated <strong>@${escapeHtml(username)}</strong>’s order.`);
+  });
+
+  const moveModal = new bootstrap.Modal(document.getElementById('moveModal'));
+  document.getElementById('confirmMove').addEventListener('click', () => {
+    if (!editingId) return;
+    const entry = SparkzStore.getEntry(editingId);
+    const target = document.getElementById('moveTarget').value;
+    if (!target || target === entry.orderCode) { moveModal.hide(); return; }
+    const ok = SparkzStore.moveEntry(editingId, target);
+    moveModal.hide();
+    if (!ok) return;
+    collapsed.delete(target);
+    render();
+    document.getElementById(`entry-${editingId}`)?.classList.add('is-highlight');
+    showToast(`Moved <strong>@${escapeHtml(entry.username)}</strong> to <strong>${escapeHtml(target)}</strong>.`);
   });
 
   /* ---------- Delete ---------- */
