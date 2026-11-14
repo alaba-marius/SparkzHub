@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const parcelLink = document.getElementById('parcelLink');
   const parcelDopHint = document.getElementById('parcelDopHint');
   const parcelDescription = document.getElementById('parcelDescription');
+  const deleteParcelBtn = document.getElementById('deleteParcelBtn');
   const descCounter = document.getElementById('descCounter');
   const orderTotal = document.getElementById('orderTotal');
   const orderMeta = document.getElementById('orderMeta');
@@ -59,6 +60,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     parcelLink.value = postLink;
     parcelDescription.disabled = !hasParcel;
     parcelDescription.value = description;
+    deleteParcelBtn.disabled = !hasParcel;
     descCounter.textContent = `${description.length} / 1000`;
     parcelDopHint.textContent = hasParcel
       ? `Applies to every buyer in ${escapeHtml(code)}. Both are used in Copy OC.`
@@ -203,6 +205,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       showToast(`Description cleared for ${escapeHtml(code)}.`);
     }
+  });
+
+  deleteParcelBtn.addEventListener('click', () => {
+    const code = SparkzStore.getCurrentBatch();
+    if (!code) return;
+    const entries = SparkzStore.getEntries().filter((e) => e.orderCode === code);
+    const entryCount = entries.length;
+    const total = entries.filter((e) => e.paymentStatus !== 'Cancelled').reduce((s, e) => s + SparkzStore.entryTotal(e), 0);
+    Sparkz.showConfirm({
+      title: `Delete ${escapeHtml(code)}?`,
+      body: entryCount
+        ? `This permanently removes the Order Code and its <strong>${entryCount}</strong> order${entryCount === 1 ? '' : 's'} (<strong>${formatPeso(total)}</strong> total). This can't be undone from the app — download a backup first if unsure.`
+        : 'This Order Code has no orders.',
+      label: 'Delete Order Code',
+      onConfirm: () => {
+        const result = SparkzStore.deleteBatch(code);
+        if (!result.ok) {
+          if (result.reason === 'on_isf_sheet') {
+            const sheet = SparkzStore.getIsfSheets().find((s) => (s.parcelCodes || []).includes(code));
+            showToast(`${escapeHtml(code)} is on the ISF sheet "${escapeHtml(sheet ? sheet.title : '')}". Remove it from that sheet first.`, { variant: 'danger' });
+          }
+          return;
+        }
+        fetch('/api/photos/' + encodeURIComponent(code), { method: 'DELETE', credentials: 'same-origin' }).catch(() => {});
+        renderBatch();
+        showToast(`Deleted ${escapeHtml(code)}.`);
+      },
+    });
   });
 
   form.addEventListener('submit', (event) => {

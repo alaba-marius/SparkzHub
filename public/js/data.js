@@ -1001,6 +1001,11 @@ Please send your proof of payment in your ticket. Thank you!`;
     return batch ? clone(batch) : null;
   }
 
+  /* How many buyer entries currently carry this Order Code. */
+  function getBatchEntryCount(code) {
+    return (state.entries || []).filter((e) => e.orderCode === code).length;
+  }
+
   /* Set a parcel's payment deadline: '' or a real 'YYYY-MM-DD' date.
      Returns false for an unknown parcel or an invalid date. */
   function setBatchDop(code, dop) {
@@ -1036,6 +1041,28 @@ Please send your proof of payment in your ticket. Thank you!`;
     batch.description = String(text ?? '').trim().slice(0, 1000);
     persist();
     return true;
+  }
+
+  /* Delete an Order Code (parcel): its batch, every entry under it, and — when
+     it was the latest number for its prefix — that number so it can be reused.
+     Refuses when the code is on an ISF sheet; the caller tells the user. */
+  function deleteBatch(code) {
+    const batch = state.batches.find((b) => b.code === code);
+    if (!batch) return { ok: false, reason: 'not_found' };
+    if ((state.isfSheets || []).some((sheet) => (sheet.parcelCodes || []).includes(code))) {
+      return { ok: false, reason: 'on_isf_sheet' };
+    }
+    const entries = (state.entries || []).filter((e) => e.orderCode === code);
+    state.entries = state.entries.filter((e) => e.orderCode !== code);
+    state.batches = state.batches.filter((b) => b.code !== code);
+    if (state.currentBatch === code) {
+      state.currentBatch = state.batches.length ? state.batches[state.batches.length - 1].code : null;
+    }
+    const number = parseInt(String(code).split('-').pop(), 10);
+    const prefix = state.settings.prefixes.find((p) => p.prefix === batch.prefix);
+    if (prefix && Number.isFinite(number) && number === prefix.nextNumber - 1) prefix.nextNumber = number;
+    persist();
+    return { ok: true, removedEntries: entries.length };
   }
 
   function addEntry(data) {
@@ -1173,6 +1200,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     getEntry: (id) => clone(state.entries.find((e) => e.id === id) || null),
     getBatches: () => clone(state.batches),
     getBatch,
+    getBatchEntryCount,
     getCurrentBatch: () => state.currentBatch,
     getSettings: () => clone(state.settings),
     getPrefixes,
@@ -1187,6 +1215,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     setBatchDop,
     setBatchPostLink,
     setBatchDescription,
+    deleteBatch,
     addEntry,
     updateEntry,
     deleteEntry,
