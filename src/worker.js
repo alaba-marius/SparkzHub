@@ -92,6 +92,10 @@ async function handleApi(request, env, url, lower) {
     return json({ error: 'not_found' }, 404);
   }
 
+  if (lower === '/api/photos' || lower.startsWith('/api/photos/')) {
+    return handlePhotos(request, env, session, url);
+  }
+
   return json({ error: 'not_found' }, 404);
 }
 
@@ -495,4 +499,128 @@ function constantTimeEqual(a, b) {
   const len = Math.min(x.length, y.length);
   for (let i = 0; i < len; i += 1) diff |= x[i] ^ y[i];
   return diff === 0;
+}
+
+/* ---------- Parcel photos (own table, not app state) ---------- */
+
+/* Validate the order code from the URL path. Case-sensitive, 1-40 chars. */
+function validatePhotoCode(code) {
+  return /^[A-Za-z0-9_-]{1,40}$/.test(code);
+}
+
+/* Encode raw bytes as base64 in chunks so large buffers do not overflow
+   the call stack (String.fromCharCode.apply would). Never logs image data. */
+function base64Encode(bytes) {
+  const chunks = [];
+  for (let i = 0; i < bytes.length; i += 8192) {
+    chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
+  }
+  return btoa(chunks.join(''));
+}
+
+async function handlePhotos(request, env, session, url) {
+  const pathname = url.pathname;
+
+  if (pathname === '/api/photos') {
+    if (request.method === 'GET') return handlePhotosList(env);
+    return json({ error: 'method_not_allowed' }, 405);
+  }
+
+  const match = pathname.match(/^\/api\/photos\/([^/]+)$/);
+  if (!match) return json({ error: 'not_found' }, 404);
+  let code;
+  try {
+    code = decodeURIComponent(match[1]);
+  } catch {
+    return json({ error: 'bad_request' }, 400);
+  }
+  if (!validatePhotoCode(code)) return json({ error: 'bad_request' }, 400);
+
+  if (request.method === 'GET') return handlePhotoGet(request, env, code);
+  if (request.method === 'PUT') return handlePhotoPut(request, env, code, session);
+  if (request.method === 'DELETE') return handlePhotoDelete(env, code);
+  return json({ error: 'method_not_allowed' }, 405);
+}
+
+async function handlePhotosList(env) {
+  const { results } = await env.DB.prepare(
+    'select order_code, mime, size, width, height, updated_at from parcel_photos order by order_code'
+  ).all();
+  return json({ photos: results });
+}
+
+async function handlePhotoGet(request, env, code) {
+  const row = await env.DB.prepare(
+    'select mime, data_b64, updated_at from parcel_photos where order_code = ?'
+  ).bind(code).first();
+  if (!row) return json({ error: 'not_found' }, 404);
+
+  const etag = `"${row.updated_at}"`;
+  if (request.headers.get('if-none-match') === etag) {
+    return new Response(null, {
+      status: 304,
+      headers: { etag, 'cache-control': 'private, max-age=3600' },
+    });
+  }
+
+  let bytes;
+  try {
+    bytes = Uint8Array.from(atob(row.data_b64), (c) => c.charCodeAt(0));
+  } catch {
+    return json({ error: 'not_found' }, 404);
+  }
+
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      'content-type': row.mime,
+      'cache-control': 'private, max-age=3600',
+      etag,
+    },
+  });
+}
+
+async function handlePhotoPut(request, env, code, session) {
+  const contentType = (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(contentType)) {
+    return json({ error: 'unsupported_type' }, 415);
+  }
+
+  let body;
+  try {
+    body = new Uint8Array(await request.arrayBuffer());
+  } catch {
+    return json({ error: 'bad_request' }, 400);
+  }
+  if (body.length === 0) return json({ error: 'bad_request' }, 400);
+  if (body.length > 1000000) return json({ error: 'too_large' }, 413);
+
+  const width = parsePhotoDimension(request.headers.get('x-width'));
+  const height = parsePhotoDimension(request.headers.get('x-height'));
+
+  let data_b64;
+  try {
+    data_b64 = base64Encode(body);
+  } catch {
+    return json({ error: 'bad_request' }, 400);
+  }
+
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    'insert or replace into parcel_photos (order_code, mime, size, width, height, data_b64, updated_at, updated_by) values (?, ?, ?, ?, ?, ?, ?, ?)'
+  ).bind(code, contentType, body.length, width, height, data_b64, now, session.username).run();
+
+  return json({ ok: true, order_code: code, size: body.length, updated_at: now });
+}
+
+async function handlePhotoDelete(env, code) {
+  await env.DB.prepare('delete from parcel_photos where order_code = ?').bind(code).run();
+  return json({ ok: true }, 200);
+}
+
+function parsePhotoDimension(value) {
+  if (value === null) return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0) return null;
+  return n;
 }

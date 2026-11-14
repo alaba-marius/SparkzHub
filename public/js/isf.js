@@ -9,7 +9,7 @@
  */
 document.addEventListener('DOMContentLoaded', async () => {
   await SparkzStore.ready;
-  const { formatPeso, escapeHtml, showToast } = Sparkz;
+  const { formatPeso, escapeHtml, showToast, showConfirm } = Sparkz;
   const ISF_STATUSES = SparkzStore.ISF_STATUSES;
   const LAST_SHEET_KEY = 'sparkz-hub:last-isf-sheet';
 
@@ -52,12 +52,57 @@ document.addEventListener('DOMContentLoaded', async () => {
   const confirmModal = new bootstrap.Modal(confirmEl);
   const confirmBtn = document.getElementById('isfConfirmAction');
 
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/jpeg,image/png,image/webp,image/*';
+  fileInput.hidden = true;
+  fileInput.setAttribute('aria-label', 'Parcel photo');
+  document.body.appendChild(fileInput);
+
+  let pendingUploadCode = null;
+  fileInput.addEventListener('change', async () => {
+    const code = pendingUploadCode;
+    pendingUploadCode = null;
+    if (!code) return;
+    await handleUploadPhoto(code);
+  });
+
   let sheets = [];
   let activeId = null;
   let editingSheet = null;
   let modalSelected = []; // parcel codes picked in the new/edit sheet modal
 
   const today = () => new Date().toISOString().slice(0, 10);
+
+  /* Parcel photos live in their own server table (parcel_photos), not in
+     SparkzStore/app state. The list is loaded once on init and refreshed after
+     every upload or removal. */
+  let photos = [];
+  let photosLoaded = false;
+  let busyTiles = new Set(); // order codes whose tile is mid-upload
+
+  async function loadPhotos() {
+    try {
+      const res = await fetch('/api/photos', { credentials: 'same-origin' });
+      if (!res.ok) { photos = []; photosLoaded = true; return; }
+      const body = await res.json();
+      photos = Array.isArray(body.photos) ? body.photos : [];
+    } catch { photos = []; }
+    photosLoaded = true;
+  }
+
+  await loadPhotos();
+
+  function setTileBusy(code, busy) {
+    if (busy) busyTiles.add(code); else busyTiles.delete(code);
+    const tile = document.querySelector(`#isfPhotosSection [data-code="${code}"]`);
+    if (!tile) return;
+    const nowBusy = busyTiles.has(code);
+    tile.toggleAttribute('aria-busy', nowBusy);
+    tile.querySelectorAll('button').forEach((btn) => { btn.disabled = nowBusy; });
+    const status = tile.querySelector('.isf-photo-status');
+    if (status) status.textContent = nowBusy ? 'Uploading…' : '';
+  }
 
   const storedLast = () => {
     try { return localStorage.getItem(LAST_SHEET_KEY); } catch { return null; }
@@ -234,6 +279,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       menuBtn.classList.add('d-none');
       sheetSelect.classList.add('d-none');
       newSheetBtn.classList.add('d-none');
+      document.getElementById('isfPhotosSection').innerHTML = '';
       return;
     }
     activeId = keep;
@@ -261,6 +307,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     renderParcels(sheet, locked);
     renderUnsheetedBanner(sheet, locked);
+    renderPhotos(sheet);
     renderStats(viewData.totals);
     buyersCountEl.textContent = `${viewData.totals.buyerCount} buyer${viewData.totals.buyerCount === 1 ? '' : 's'}`;
 
@@ -532,6 +579,184 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (Boolean(findSheet(activeId)?.locked)) return;
     openModal(findSheet(activeId));
   });
+
+  /* ---------- parcel photos (own server table, not app state) ---------- */
+
+  function renderPhotos(sheet) {
+    const container = document.getElementById('isfPhotosSection');
+    container.innerHTML = '';
+    const codes = (sheet && sheet.parcelCodes) || [];
+    if (!codes.length) {
+      const p = document.createElement('p');
+      p.className = 'text-muted small';
+      p.textContent = 'No parcels on this sheet.';
+      container.appendChild(p);
+      return;
+    }
+
+    const section = document.createElement('div');
+    section.className = 'isf-photos';
+
+    const heading = document.createElement('h2');
+    heading.className = 'h5 fw-semibold mb-3';
+    heading.textContent = 'Parcel photos';
+    section.appendChild(heading);
+
+    const byCode = new Map(photos.map((p) => [p.order_code, p]));
+    codes.forEach((code) => {
+      const photo = byCode.get(code);
+
+      const tile = document.createElement('div');
+      tile.className = 'isf-photo-tile';
+      tile.dataset.code = code;
+
+      const codeEl = document.createElement('div');
+      codeEl.className = 'isf-photo-code';
+      codeEl.textContent = code;
+      tile.appendChild(codeEl);
+
+      const thumb = document.createElement('div');
+      thumb.className = 'isf-photo-thumb';
+      if (photo) {
+        const img = document.createElement('img');
+        img.src = `/api/photos/${encodeURIComponent(code)}?v=${encodeURIComponent(photo.updated_at)}`;
+        img.alt = `Photo for ${code}`;
+        img.decoding = 'async';
+        img.loading = 'lazy';
+        thumb.appendChild(img);
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'isf-photo-empty';
+        empty.textContent = 'No photo yet';
+        thumb.appendChild(empty);
+      }
+      tile.appendChild(thumb);
+
+      const actions = document.createElement('div');
+      actions.className = 'isf-photo-actions';
+
+      const uploadBtn = document.createElement('button');
+      uploadBtn.type = 'button';
+      uploadBtn.className = 'btn btn-sm btn-primary';
+      uploadBtn.textContent = photo ? 'Replace photo' : 'Upload photo';
+      uploadBtn.addEventListener('click', () => {
+        pendingUploadCode = code;
+        fileInput.value = '';
+        fileInput.click();
+      });
+      actions.appendChild(uploadBtn);
+
+      if (photo) {
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'btn btn-sm btn-outline-danger';
+        removeBtn.textContent = 'Remove';
+        removeBtn.addEventListener('click', () => {
+          showConfirm({
+            title: 'Remove photo?',
+            body: `Remove the photo for "${code}"? This cannot be undone.`,
+            label: 'Remove',
+            html: false,
+            onConfirm: () => handleRemovePhoto(code),
+          });
+        });
+        actions.appendChild(removeBtn);
+      }
+
+      tile.appendChild(actions);
+
+      const status = document.createElement('span');
+      status.className = 'isf-photo-status';
+      status.setAttribute('aria-live', 'polite');
+      tile.appendChild(status);
+
+      section.appendChild(tile);
+    });
+
+    container.appendChild(section);
+  }
+
+  async function handleUploadPhoto(code) {
+    const file = fileInput.files[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Only image files are accepted.', { variant: 'danger' });
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      showToast('Photo is too large (max 15 MB).', { variant: 'danger' });
+      return;
+    }
+
+    setTileBusy(code, true);
+    try {
+      const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      let width = bitmap.width;
+      let height = bitmap.height;
+      if (Math.max(width, height) > 1600) {
+        const scale = 1600 / Math.max(width, height);
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close();
+
+      let blob = null;
+      for (const quality of [0.82, 0.7, 0.6]) {
+        blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+        if (!blob || blob.size <= 1000000) break;
+      }
+      if (!blob || blob.size > 1000000) {
+        showToast("Couldn't compress the photo enough. Try a smaller image.", { variant: 'danger' });
+        return;
+      }
+
+      const res = await fetch(`/api/photos/${encodeURIComponent(code)}`, {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: {
+          'content-type': 'image/jpeg',
+          'x-width': String(width),
+          'x-height': String(height),
+        },
+        body: blob,
+      });
+      if (!res.ok) {
+        showToast(`Failed to save photo for ${escapeHtml(code)}.`, { variant: 'danger' });
+        return;
+      }
+
+      await loadPhotos();
+      renderPhotos(findSheet(activeId));
+      showToast(`Photo saved for ${escapeHtml(code)}.`);
+    } catch {
+      showToast(`Failed to save photo for ${escapeHtml(code)}.`, { variant: 'danger' });
+    } finally {
+      setTileBusy(code, false);
+      fileInput.value = '';
+    }
+  }
+
+  async function handleRemovePhoto(code) {
+    const res = await fetch(`/api/photos/${encodeURIComponent(code)}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+    });
+    if (!res.ok) {
+      showToast(`Failed to remove photo for ${escapeHtml(code)}.`, { variant: 'danger' });
+      return;
+    }
+    await loadPhotos();
+    renderPhotos(findSheet(activeId));
+    showToast(`Photo removed for ${escapeHtml(code)}.`);
+  }
 
   /* ---------- table rendering ---------- */
 

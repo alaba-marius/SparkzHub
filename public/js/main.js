@@ -445,10 +445,11 @@ const Sparkz = (() => {
      when it lives inside another modal (the masterlist edit modal) that parent
      is hidden while the confirm is open and re-shown when it closes, so
      Bootstrap's modal-open/backdrop state stays consistent. */
-  function showConfirm({ title, body, label = 'Continue', target, onConfirm }) {
+  function showConfirm({ title, body, label = 'Continue', target, onConfirm, html = true }) {
     ensureConfirmModal();
     document.getElementById('szConfirmModalLabel').textContent = title;
-    document.getElementById('szConfirmModalBody').innerHTML = body;
+    const bodyEl = document.getElementById('szConfirmModalBody');
+    if (html) bodyEl.innerHTML = body; else bodyEl.textContent = body;
     const btn = document.getElementById('szConfirmModalAction');
     btn.textContent = label;
     const parent = target ? target.closest('.modal') : null;
@@ -665,6 +666,7 @@ const Sparkz = (() => {
     fillSelect,
     showToast,
     showSyncBanner,
+    showConfirm,
     renderShell,
     renderConfirmation,
     formatDate: SparkzStore.formatDate,
