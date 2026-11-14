@@ -274,11 +274,12 @@ const Sparkz = (() => {
 
   /* Reusable product list used by Add Orders and the Edit modal */
   class ProductEditor {
-    constructor(container, { onChange } = {}) {
+    constructor(container, { onChange, duplicate = false } = {}) {
       this.container = container;
       this.onChange = onChange || (() => {});
       this.uid = 0;
       this.prefix = container.id || 'products';
+      this.canDuplicate = duplicate;
 
       container.addEventListener('input', (event) => {
         if (event.target.matches('[data-field="qty"], [data-field="price"]')) this.refresh();
@@ -286,6 +287,8 @@ const Sparkz = (() => {
       container.addEventListener('click', (event) => {
         const button = event.target.closest('[data-action="remove-item"]');
         if (button) { this.remove(button.closest('.product-item')); return; }
+        const duplicate = event.target.closest('[data-action="duplicate-item"]');
+        if (duplicate) { this.duplicate(duplicate.closest('.product-item')); return; }
         const manage = event.target.closest('[data-action="manage-isf-types"]');
         if (manage) { event.preventDefault(); openIsfManageModal(manage); }
       });
@@ -313,6 +316,10 @@ const Sparkz = (() => {
           <button type="button" class="btn btn-icon btn-icon-danger" data-action="remove-item" aria-label="Remove item">
             <i class="bi bi-trash3" aria-hidden="true"></i>
           </button>
+          ${this.canDuplicate ? `
+          <button type="button" class="btn btn-icon btn-soft" data-action="duplicate-item" aria-label="Duplicate item">
+            <i class="bi bi-copy" aria-hidden="true"></i>
+          </button>` : ''}
         </div>
         <div class="row g-3">
           <div class="col-12">
@@ -376,6 +383,17 @@ const Sparkz = (() => {
       row.remove();
       this.refresh();
       const next = this.rows()[Math.max(0, index - 1)];
+      next?.querySelector('[data-field="name"]').focus();
+    }
+
+    duplicate(row) {
+      const rows = this.rows();
+      const index = rows.indexOf(row);
+      if (index === -1) return;
+      const items = this.getItems();
+      items.splice(index + 1, 0, { ...items[index] });
+      this.setItems(items);
+      const next = this.rows()[index + 1];
       next?.querySelector('[data-field="name"]').focus();
     }
 

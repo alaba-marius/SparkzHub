@@ -1,6 +1,3 @@
-# tests files
-tests
-
 node_modules
 .wrangler
 .dev.vars

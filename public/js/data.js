@@ -223,6 +223,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     batches.forEach((b) => {
       if (b.dop === undefined) { b.dop = ''; batchesDirty = true; }
       if (b.postLink === undefined) { b.postLink = ''; batchesDirty = true; }
+      if (b.description === undefined) { b.description = ''; batchesDirty = true; }
     });
     const sheets = Array.isArray(state.isfSheets) ? state.isfSheets : [];
     let sheetsDirty = false;
@@ -981,7 +982,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     const prefix = state.settings.prefixes.find((p) => p.prefix === prefixKey);
     const number = parseInt(String(code).split('-').pop(), 10);
     if (!Number.isFinite(number) || number < 1) return null;
-    state.batches.push({ code, prefix: prefixKey, createdAt: Date.now(), dop: '', postLink: '' });
+    state.batches.push({ code, prefix: prefixKey, createdAt: Date.now(), dop: '', postLink: '', description: '' });
     prefix.nextNumber = number + 1;
     state.currentBatch = code;
     persist();
@@ -1023,6 +1024,16 @@ Please send your proof of payment in your ticket. Thank you!`;
     const value = String(url ?? '').trim();
     if (value !== '' && !POST_LINK_RE.test(value)) return false;
     batch.postLink = value;
+    persist();
+    return true;
+  }
+
+  /* Set a parcel's description: '' or up to 1000 characters of text.
+     Returns false only for an unknown parcel. */
+  function setBatchDescription(code, text) {
+    const batch = state.batches.find((b) => b.code === code);
+    if (!batch) return false;
+    batch.description = String(text ?? '').trim().slice(0, 1000);
     persist();
     return true;
   }
@@ -1175,6 +1186,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     setCurrentBatch,
     setBatchDop,
     setBatchPostLink,
+    setBatchDescription,
     addEntry,
     updateEntry,
     deleteEntry,

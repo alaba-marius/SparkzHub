@@ -23,10 +23,27 @@ document.addEventListener('DOMContentLoaded', async () => {
   let highlightId = params.get('highlight');
   const DISCORD_LINK = /^https:\/\/((ptb\.|canary\.)?discord(app)?\.com)\/channels\/(\d+|@me)\/\d+\/\d+\/?$/;
 
+  function groupOfCode(code) {
+    return String(code).split('-')[0].toUpperCase().replace(/\d+$/, '');
+  }
+
+  function batchGroups() {
+    const groups = new Set();
+    SparkzStore.getBatches().forEach((b) => {
+      const g = groupOfCode(b.code);
+      if (g) groups.add(g);
+    });
+    SparkzStore.getPrefixes().forEach((p) => {
+      const g = groupOfCode(p.prefix);
+      if (g) groups.add(g);
+    });
+    return [...groups].sort();
+  }
+
   function populateFilters() {
-    const codes = SparkzStore.getBatches().map((b) => b.code);
+    const groups = batchGroups();
     const keep = el.batchFilter.value;
-    fillSelect(el.batchFilter, codes, { placeholder: 'All order codes', selected: keep });
+    fillSelect(el.batchFilter, groups, { placeholder: 'All order codes', selected: keep });
     fillSelect(el.paymentFilter, SparkzStore.PAYMENT_STATUSES, { placeholder: 'All payments', selected: el.paymentFilter.value });
     fillSelect(el.parcelFilter, SparkzStore.PARCEL_STATUSES, { placeholder: 'All parcels', selected: el.parcelFilter.value });
   }
@@ -36,7 +53,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function matches(entry) {
     const q = el.search.value.trim().toLowerCase().replace(/^@/, '');
-    if (el.batchFilter.value && entry.orderCode !== el.batchFilter.value) return false;
+    if (el.batchFilter.value && groupOfCode(entry.orderCode) !== el.batchFilter.value) return false;
     if (el.paymentFilter.value && entry.paymentStatus !== el.paymentFilter.value) return false;
     if (el.parcelFilter.value && entry.parcelStatus !== el.parcelFilter.value) return false;
     if (!q) return true;
@@ -121,6 +138,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const batch = SparkzStore.getBatch(code);
     const dop = batch ? batch.dop : '';
     const postLink = batch ? batch.postLink : '';
+    const description = batch ? batch.description || '' : '';
     const todayIso = new Date().toISOString().slice(0, 10);
     const overdue = Boolean(dop && dop < todayIso && allInBatch.some((e) => e.paymentStatus === 'Pending'));
     const postLinkLink = postLink && DISCORD_LINK.test(postLink)
@@ -146,6 +164,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <span class="batch-title">
               <span class="batch-code">${escapeHtml(code)}</span>
               <span class="batch-meta">${postLinkLink}${buyersLabel} · ${items} item${items === 1 ? '' : 's'}${matchLabel}${dop ? ` · DoP ${formatDate(dop)}${overdue ? ' <span class="status-badge batch-overdue">Overdue</span>' : ''}` : ''}</span>
+              ${description ? `<span class="batch-desc" title="${escapeHtml(description)}">${escapeHtml(description)}</span>` : ''}
             </span>
           </button>
           <div class="batch-stats d-none d-md-flex">

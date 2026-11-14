@@ -12,6 +12,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const parcelDop = document.getElementById('parcelDop');
   const parcelLink = document.getElementById('parcelLink');
   const parcelDopHint = document.getElementById('parcelDopHint');
+  const parcelDescription = document.getElementById('parcelDescription');
+  const descCounter = document.getElementById('descCounter');
   const orderTotal = document.getElementById('orderTotal');
   const orderMeta = document.getElementById('orderMeta');
   const noParcelState = document.getElementById('noParcelState');
@@ -21,6 +23,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let itemCount = 1;
   const editor = new ProductEditor(document.getElementById('products'), {
+    duplicate: true,
     onChange: (total, count) => {
       itemCount = count;
       orderTotal.textContent = formatPeso(total);
@@ -49,10 +52,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     const batch = code ? SparkzStore.getBatch(code) : null;
     const dop = batch ? batch.dop : '';
     const postLink = batch ? batch.postLink : '';
+    const description = batch ? batch.description : '';
     parcelDop.disabled = !hasParcel;
     parcelDop.value = dop;
     parcelLink.disabled = !hasParcel;
     parcelLink.value = postLink;
+    parcelDescription.disabled = !hasParcel;
+    parcelDescription.value = description;
+    descCounter.textContent = `${description.length} / 1000`;
     parcelDopHint.textContent = hasParcel
       ? `Applies to every buyer in ${escapeHtml(code)}. Both are used in Copy OC.`
       : '';
@@ -171,6 +178,30 @@ document.addEventListener('DOMContentLoaded', async () => {
       showToast(`Post link saved for ${escapeHtml(code)}.`);
     } else {
       showToast(`Post link cleared for ${escapeHtml(code)}.`);
+    }
+  });
+
+  parcelDescription.addEventListener('input', (event) => {
+    parcelDescription.classList.remove('is-invalid');
+    descCounter.textContent = `${event.target.value.length} / 1000`;
+  });
+
+  parcelDescription.addEventListener('change', (event) => {
+    const code = SparkzStore.getCurrentBatch();
+    if (!code) return;
+    const value = event.target.value.trim();
+    event.target.value = value;
+    if (!SparkzStore.setBatchDescription(code, value)) {
+      parcelDescription.classList.add('is-invalid');
+      showToast(`Invalid description for ${escapeHtml(code)}.`, { variant: 'danger' });
+      return;
+    }
+    parcelDescription.classList.remove('is-invalid');
+    descCounter.textContent = `${value.length} / 1000`;
+    if (value) {
+      showToast(`Description saved for ${escapeHtml(code)}.`);
+    } else {
+      showToast(`Description cleared for ${escapeHtml(code)}.`);
     }
   });
 
