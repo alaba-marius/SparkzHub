@@ -9,7 +9,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const setActive = (id) => navLinks.forEach((a) => {
     const active = a.getAttribute('href') === `#${id}`;
     a.classList.toggle('active', active);
-    a.toggleAttribute('aria-current', active);
+    if (active) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
   });
   const observer = new IntersectionObserver((records) => {
     const visible = records.filter((r) => r.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
