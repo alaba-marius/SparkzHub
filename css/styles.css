@@ -133,7 +133,7 @@ body {
   border: 1.5px dashed rgba(36, 38, 42, 0.35);
   color: var(--sz-muted);
   background: var(--sz-raised);
-  padding: 0.85rem 1rem;
+  padding: 0.55rem 1rem;
   border-radius: 10px;
 }
 .btn-dashed:hover {
@@ -1483,7 +1483,7 @@ nav[aria-label="Breadcrumb"] a:hover {
 /* ---------- Modals ---------- */
 .modal-content {
   border: 0;
-  border-radius: 16px;
+  border-radius: var(--sz-radius);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
 }
 .modal-header {
@@ -2035,4 +2035,9 @@ nav[aria-label="Breadcrumb"] a:hover {
     animation: none !important;
     transition: none !important;
   }
+}
+
+@media (max-width: 575.98px) {
+  .prefix-row { grid-template-columns: 1fr; gap: 0.5rem; }
+  .prefix-row > .cell { padding: 0.5rem 0.75rem; }
 }
