@@ -6,7 +6,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- Section nav highlighting ---------- */
   const navLinks = [...document.querySelectorAll('#settingsNav .nav-link')];
-  const setActive = (id) => navLinks.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === `#${id}`));
+  const setActive = (id) => navLinks.forEach((a) => {
+    const active = a.getAttribute('href') === `#${id}`;
+    a.classList.toggle('active', active);
+    a.toggleAttribute('aria-current', active);
+  });
   const observer = new IntersectionObserver((records) => {
     const visible = records.filter((r) => r.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
     if (visible) setActive(visible.target.id);
