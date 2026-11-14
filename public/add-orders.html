@@ -75,22 +75,25 @@
                 </button>
                 <p class="oc-hint" id="parcelDopHint"></p>
               </div>
-              <div class="oc-desc">
-                <label for="parcelDescription" class="d-flex align-items-center gap-2">
-                  <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
-                  Description <span class="text-muted fw-normal">(Optional)</span>
+              <div class="oc-fee oc-desc">
+                <label for="parcelFee" class="d-flex align-items-center gap-2">
+                  <i class="bi bi-cash-coin" aria-hidden="true"></i>
+                  Fee <span class="text-muted fw-normal">(per Order Code, optional)</span>
                 </label>
-                <textarea class="form-control" id="parcelDescription" rows="3" placeholder="Add a description for this entire parcel code…" maxlength="1000" aria-describedby="descCounter"></textarea>
-                <p class="desc-counter" id="descCounter">0 / 1000</p>
-              </div>
-              <div class="oc-fee mt-3">
-                <label for="parcelFee" class="form-label">Fee <span class="text-muted fw-normal">(per Order Code, optional)</span></label>
                 <div class="input-group" style="max-width: 220px;">
                   <span class="input-group-text">₱</span>
                   <input type="number" class="form-control" id="parcelFee" step="0.01" min="0" placeholder="No fee">
                   <div class="invalid-feedback">Enter a valid fee (zero or more).</div>
                 </div>
                 <p class="form-text">Charged once to every username in this Order Code. Leave blank for none.</p>
+              </div>
+              <div class="oc-desc mt-3">
+                <label for="parcelDescription" class="d-flex align-items-center gap-2">
+                  <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+                  Description <span class="text-muted fw-normal">(Optional)</span>
+                </label>
+                <textarea class="form-control" id="parcelDescription" rows="3" placeholder="Add a description for this entire parcel code…" maxlength="1000" aria-describedby="descCounter"></textarea>
+                <p class="desc-counter" id="descCounter">0 / 1000</p>
               </div>
               <div class="batch-banner-note">
                 <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
