@@ -1,0 +1,26 @@
+{
+  "name": "sparkz-desk",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alaba-marius/SparkzHub.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/alaba-marius/SparkzHub/issues"
+  },
+  "homepage": "https://github.com/alaba-marius/SparkzHub#readme",
+  "devDependencies": {
+    "wrangler": "^4.162.0"
+  }
+}
