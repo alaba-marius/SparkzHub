@@ -1932,6 +1932,30 @@ nav[aria-label="Breadcrumb"] a:hover {
   padding: 1rem 1.25rem;
 }
 
+/* ---------- Server backups (Settings) ---------- */
+.backups-modal-body {
+  max-height: 55vh;
+  overflow-y: auto;
+}
+.backup-row {
+  background: #fff;
+}
+.backup-row:last-child {
+  border-bottom: 0;
+}
+.backup-kind {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--sz-radius-tag);
+  border: 1px solid var(--sz-border);
+  background: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--sz-muted);
+  white-space: nowrap;
+}
+
 /* ---------- ISF sheet table ---------- */
 .table-sz th[scope="row"] {
   position: sticky;

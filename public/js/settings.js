@@ -296,12 +296,151 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  /* ---------- Data & backup ---------- */
-  const autoBackupInput = document.getElementById('autoBackup');
-  autoBackupInput.checked = Boolean(settings.autoBackup);
-  autoBackupInput.addEventListener('change', () => {
-    SparkzStore.updateSettings({ autoBackup: autoBackupInput.checked });
+  /* ---------- Server backups ---------- */
+  const lastBackupEl = document.getElementById('lastBackupTime');
+  const backupsListEl = document.getElementById('backupsList');
+
+  const BACKUP_KIND_LABEL = { auto: 'Automatic', manual: 'Manual', 'pre-restore': 'Before restore' };
+
+  function formatBackupTime(iso) {
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime())) return '';
+    const now = Date.now();
+    const diff = (now - d) / 1000;
+    if (diff < 60) return 'just now';
+    if (diff < 3600) return `${Math.floor(diff / 60)} minutes ago`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} hours ago`;
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  function backupSizeText(bytes) {
+    if (bytes < 1024) return '< 1 KB';
+    return `${Math.round(bytes / 1024)} KB`;
+  }
+
+  function renderBackups(backups) {
+    backupsListEl.textContent = '';
+    if (!backups.length) {
+      const empty = document.createElement('p');
+      empty.className = 'text-muted small text-center mb-0';
+      empty.textContent = 'No backups yet.';
+      backupsListEl.appendChild(empty);
+      return;
+    }
+    backups.forEach((b) => {
+      const row = document.createElement('div');
+      row.className = 'backup-row d-flex align-items-center justify-content-between gap-2 p-2 border-bottom';
+
+      const meta = document.createElement('div');
+      meta.className = 'd-flex flex-column min-w-0';
+      const when = document.createElement('div');
+      when.className = 'fw-semibold small text-nowrap';
+      when.textContent = formatBackupTime(b.created_at);
+      const who = document.createElement('div');
+      who.className = 'text-muted small';
+      who.textContent = b.created_by ? `by ${b.created_by}` : '—';
+      meta.appendChild(when);
+      meta.appendChild(who);
+
+      const kind = document.createElement('span');
+      kind.className = 'backup-kind';
+      kind.textContent = BACKUP_KIND_LABEL[b.kind] ?? String(b.kind);
+
+      const size = document.createElement('span');
+      size.className = 'text-nowrap small text-muted';
+      size.textContent = backupSizeText(b.size);
+
+      const actions = document.createElement('div');
+      actions.className = 'd-flex gap-2';
+      const download = document.createElement('a');
+      download.className = 'btn btn-sm btn-light-soft';
+      download.href = `/api/backups/${b.id}`;
+      download.textContent = 'Download';
+      const restore = document.createElement('button');
+      restore.type = 'button';
+      restore.className = 'btn btn-sm btn-light-soft';
+      restore.textContent = 'Restore';
+      restore.addEventListener('click', () => confirmRestore(b.id));
+      actions.appendChild(download);
+      actions.appendChild(restore);
+
+      row.appendChild(meta);
+      row.appendChild(kind);
+      row.appendChild(size);
+      row.appendChild(actions);
+      backupsListEl.appendChild(row);
+    });
+  }
+
+  async function loadBackups() {
+    try {
+      const res = await fetch('/api/backups', { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const body = await res.json();
+      const backups = Array.isArray(body.backups) ? body.backups : [];
+      lastBackupEl.textContent = backups.length ? formatBackupTime(backups[0].created_at) : 'No backups yet';
+      renderBackups(backups);
+    } catch {
+      // server unreachable: keep the last-known text
+    }
+  }
+
+  document.getElementById('backupNow').addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/backups', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      if (res.ok) {
+        showToast('Backup created.');
+        await loadBackups();
+      } else {
+        showToast('Backup failed.', { variant: 'danger' });
+      }
+    } catch {
+      showToast('Backup failed.', { variant: 'danger' });
+    }
   });
+
+  async function confirmRestore(id) {
+    // Close the backups modal first so the confirmation modal isn't trapped behind it.
+    const backupsModalEl = document.getElementById('backupsModal');
+    const backupsModal = bootstrap.Modal.getOrCreateInstance(backupsModalEl);
+    backupsModal.hide();
+    backupsModalEl.addEventListener('hidden.bs.modal', () => {
+      showConfirm({
+        title: 'Restore this backup?',
+        body: 'Current data is saved as a backup first.',
+        label: 'Restore',
+        onConfirm: async () => {
+          // SparkzStore does not expose pending saves; wait in case one is in flight.
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          try {
+            const res = await fetch(`/api/backups/${id}/restore`, {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'content-type': 'application/json' },
+              body: '{}',
+            });
+            if (res.ok) {
+              showToast('Backup restored.');
+              window.location.reload();
+            } else {
+              showToast('Restore failed.', { variant: 'danger' });
+            }
+          } catch {
+            showToast('Restore failed.', { variant: 'danger' });
+          }
+        },
+      });
+    }, { once: true });
+  }
+
+  document.getElementById('openBackups').addEventListener('click', loadBackups);
+  document.getElementById('backupsModal').addEventListener('show.bs.modal', loadBackups);
+  loadBackups();
 
   document.getElementById('exportCsv').addEventListener('click', () => {
     const rows = [['Order Code', 'Username', 'Item Name', 'Description', 'Quantity', 'Price', 'Subtotal', 'Payment Status', 'Parcel Status', 'Remarks']];

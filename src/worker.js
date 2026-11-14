@@ -69,6 +69,29 @@ async function handleApi(request, env, url, lower) {
   // Every other /api endpoint needs a valid, unexpired session.
   const session = await getSession(request, env);
   if (!session) return json({ error: 'unauthorized' }, 401);
+
+  if (lower === '/api/backups') {
+    if (request.method === 'GET') return handleBackupsList(env);
+    if (request.method === 'POST') return handleBackupsCreate(request, env, session);
+    return json({ error: 'method_not_allowed' }, 405);
+  }
+
+  if (lower.startsWith('/api/backups/')) {
+    const tail = lower.slice('/api/backups/'.length).split('/');
+    const idRaw = tail[0] ?? '';
+    if (!/^\d+$/.test(idRaw)) return json({ error: 'bad_request' }, 400);
+    const id = Number(idRaw);
+    if (tail.length === 1) {
+      if (request.method === 'GET') return handleBackupsGet(env, id);
+      return json({ error: 'method_not_allowed' }, 405);
+    }
+    if (tail.length === 2 && tail[1] === 'restore') {
+      if (request.method === 'POST') return handleBackupsRestore(request, env, session, id);
+      return json({ error: 'method_not_allowed' }, 405);
+    }
+    return json({ error: 'not_found' }, 404);
+  }
+
   return json({ error: 'not_found' }, 404);
 }
 
@@ -224,6 +247,16 @@ async function handleStatePut(request, env, session) {
     return json({ error: 'too_large' }, 413);
   }
 
+  // Automatic backup of the current state before applying the update. A backup
+  // problem must never block saving.
+  if (body.baseRevision > 0) {
+    try {
+      await maybeAutoBackup(env, session);
+    } catch {
+      // continue with the normal save
+    }
+  }
+
   const now = new Date().toISOString();
 
   let result;
@@ -251,6 +284,144 @@ async function handleStatePut(request, env, session) {
     ? { revision: row.revision, state: JSON.parse(row.state_json) }
     : { revision: 0, state: null };
   return json({ error: 'conflict', revision: current.revision, state: current.state }, 409);
+}
+
+/* ---------- Backups ---------- */
+
+const BACKUP_RETENTION_DAYS = 30;
+const BACKUP_DAY_RETENTION_DAYS = 3;
+const BACKUP_AUTO_HOURS = 1;
+
+/* Keep the most recent backup per calendar day for the last 3 days, and nothing
+   older than 30 days. Runs right after a backup insert. */
+async function retainBackups(env) {
+  const now = new Date();
+  const thirtyDaysAgo = new Date(now - BACKUP_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  await env.DB.prepare('delete from backups where created_at < ?').bind(thirtyDaysAgo).run();
+
+  const threeDaysAgo = new Date(now - BACKUP_DAY_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  await env.DB.prepare(
+    'delete from backups where created_at < ? and id not in ' +
+    '(select max(id) from backups where created_at < ? group by substr(created_at, 1, 10))'
+  ).bind(threeDaysAgo, threeDaysAgo).run();
+}
+
+/* Back up the current (previous) app_state at most once per hour, before an
+   update is applied. Only when a row already exists. */
+async function maybeAutoBackup(env, session) {
+  const row = await env.DB.prepare('select state_json, revision from app_state where id = 1').first();
+  if (!row) return;
+
+  const newest = await env.DB.prepare('select created_at from backups order by created_at desc limit 1').first();
+  if (newest) {
+    const created = new Date(newest.created_at).getTime();
+    if (Number.isFinite(created) && Date.now() - created <= BACKUP_AUTO_HOURS * 60 * 60 * 1000) return;
+  }
+
+  const createdAt = new Date().toISOString();
+  const size = new TextEncoder().encode(row.state_json).length;
+  await env.DB.prepare(
+    'insert into backups (created_at, kind, revision, size, created_by, state_json) values (?, ?, ?, ?, ?, ?)'
+  ).bind(createdAt, 'auto', row.revision, size, session.username, row.state_json).run();
+
+  try {
+    await retainBackups(env);
+  } catch {
+    // retention must not fail the save
+  }
+}
+
+async function handleBackupsList(env) {
+  const { results } = await env.DB.prepare(
+    'select id, created_at, kind, revision, size, created_by from backups order by created_at desc limit 100'
+  ).all();
+  return json({ backups: results });
+}
+
+async function handleBackupsCreate(request, env, session) {
+  const row = await env.DB.prepare('select state_json, revision from app_state where id = 1').first();
+  if (!row) return json({ error: 'no_data' }, 409);
+
+  const createdAt = new Date().toISOString();
+  const size = new TextEncoder().encode(row.state_json).length;
+  const result = await env.DB.prepare(
+    'insert into backups (created_at, kind, revision, size, created_by, state_json) values (?, ?, ?, ?, ?, ?)'
+  ).bind(createdAt, 'manual', row.revision, size, session.username, row.state_json).run();
+
+  try {
+    await retainBackups(env);
+  } catch {
+    // retention must not fail the backup
+  }
+
+  return json({ ok: true, id: Number(result.meta.last_row_id), created_at: createdAt });
+}
+
+async function handleBackupsGet(env, id) {
+  const row = await env.DB.prepare(
+    'select id, created_at, revision, state_json from backups where id = ?'
+  ).bind(id).first();
+  if (!row) return json({ error: 'not_found' }, 404);
+
+  const body = {
+    app: 'sparkz-hub',
+    exportedAt: row.created_at,
+    revision: row.revision,
+    state: JSON.parse(row.state_json),
+  };
+  const date = row.created_at.slice(0, 10);
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: {
+      'content-type': 'application/json',
+      'content-disposition': `attachment; filename="sparkz-backup-${date}-${row.id}.json"`,
+      'cache-control': 'no-store',
+    },
+  });
+}
+
+async function handleBackupsRestore(request, env, session, id) {
+  const backup = await env.DB.prepare('select state_json from backups where id = ?').bind(id).first();
+  if (!backup) return json({ error: 'not_found' }, 404);
+
+  let state;
+  try {
+    state = JSON.parse(backup.state_json);
+  } catch {
+    return json({ error: 'bad_request' }, 400);
+  }
+  if (
+    state === null ||
+    typeof state !== 'object' ||
+    Array.isArray(state) ||
+    state.settings === null ||
+    typeof state.settings !== 'object' ||
+    typeof state.settings.version !== 'number'
+  ) {
+    return json({ error: 'bad_request' }, 400);
+  }
+
+  const stateJson = JSON.stringify(state);
+  const now = new Date().toISOString();
+
+  const current = await env.DB.prepare('select state_json, revision from app_state where id = 1').first();
+  const statements = [];
+  if (current) {
+    const size = new TextEncoder().encode(current.state_json).length;
+    statements.push(env.DB.prepare(
+      'insert into backups (created_at, kind, revision, size, created_by, state_json) values (?, ?, ?, ?, ?, ?)'
+    ).bind(now, 'pre-restore', current.revision, size, session.username, current.state_json));
+    statements.push(env.DB.prepare(
+      'update app_state set state_json = ?, revision = revision + 1, updated_at = ?, updated_by = ? where id = 1'
+    ).bind(stateJson, now, session.username));
+  } else {
+    statements.push(env.DB.prepare(
+      'insert into app_state (id, state_json, revision, updated_at, updated_by) values (1, ?, 1, ?, ?)'
+    ).bind(stateJson, now, session.username));
+  }
+
+  await env.DB.batch(statements);
+  return json({ ok: true, revision: current ? current.revision + 1 : 1 });
 }
 
 async function getSession(request, env) {
