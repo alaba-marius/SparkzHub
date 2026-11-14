@@ -313,13 +313,15 @@ const Sparkz = (() => {
       row.innerHTML = `
         <div class="product-item-head">
           <span class="product-item-title"><span class="item-index" aria-hidden="true">1</span><span class="item-label">Item 1</span></span>
-          <button type="button" class="btn btn-icon btn-icon-danger" data-action="remove-item" aria-label="Remove item">
-            <i class="bi bi-trash3" aria-hidden="true"></i>
-          </button>
-          ${this.canDuplicate ? `
-          <button type="button" class="btn btn-icon btn-soft" data-action="duplicate-item" aria-label="Duplicate item">
-            <i class="bi bi-copy" aria-hidden="true"></i>
-          </button>` : ''}
+          <div class="d-flex gap-2 align-items-center">
+            ${this.canDuplicate ? `
+            <button type="button" class="btn btn-icon btn-soft" data-action="duplicate-item" aria-label="Duplicate item" title="Duplicate item">
+              <i class="bi bi-copy" aria-hidden="true"></i>
+            </button>` : ''}
+            <button type="button" class="btn btn-icon btn-icon-danger" data-action="remove-item" aria-label="Remove item" title="Remove item">
+              <i class="bi bi-trash3" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
         <div class="row g-3">
           <div class="col-12">
