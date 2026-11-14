@@ -68,7 +68,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const paid = entries.filter((e) => e.paymentStatus === 'Paid');
     const pending = entries.filter((e) => e.paymentStatus === 'Pending');
     const cancelled = entries.filter((e) => e.paymentStatus === 'Cancelled').length;
-    const sum = (list) => list.reduce((s, e) => s + SparkzStore.entryTotal(e), 0);
+    const sum = (list) => list.reduce((s, e) => s + SparkzStore.entryTotalWithFee(e), 0);
     el.paidCount.textContent = paid.length;
     el.unpaidCount.textContent = pending.length;
     el.paidAmount.textContent = formatPeso(sum(paid));
@@ -79,7 +79,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function buyerRow(entry) {
-    const total = SparkzStore.entryTotal(entry);
+    const total = SparkzStore.entryTotalWithFee(entry);
+    const entryFee = SparkzStore.getEntryFee(entry);
     const count = SparkzStore.itemCount(entry);
     const name = escapeHtml(entry.username);
     const isfTypes = SparkzStore.getIsfTypes();
@@ -110,7 +111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         </div>
         <div class="cell-payment"><span class="visually-hidden">Payment status: </span>${paymentBadge(entry.paymentStatus)}</div>
         <div class="cell-parcel"><span class="visually-hidden">Parcel status: </span>${parcelBadge(entry.parcelStatus)}</div>
-        <div class="cell-total"><span class="cell-label">Total</span><span class="buyer-total-value">${formatPeso(total)}</span></div>
+        <div class="cell-total"><span class="cell-label">Total</span><span class="buyer-total-value">${formatPeso(total)}</span>${entryFee > 0 ? `<div class="fee-note text-muted small">incl. ${formatPeso(entryFee)} fee</div>` : ''}</div>
         <div class="cell-actions dropdown">
           <button class="btn btn-icon" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="Actions for @${name}">
             <i class="bi bi-three-dots" aria-hidden="true"></i>
@@ -130,7 +131,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const paid = allInBatch.filter((e) => e.paymentStatus === 'Paid').length;
     const pending = allInBatch.filter((e) => e.paymentStatus === 'Pending').length;
     const items = allInBatch.reduce((s, e) => s + SparkzStore.itemCount(e), 0);
-    const total = active.reduce((s, e) => s + SparkzStore.entryTotal(e), 0);
+    const total = active.reduce((s, e) => s + SparkzStore.entryTotalWithFee(e), 0);
     const isOpen = filtersActive() || !collapsed.has(code);
     const collapseId = `batch-${code.replace(/[^a-z0-9]/gi, '-')}`;
     const buyersLabel = `${allInBatch.length} buyer ${allInBatch.length === 1 ? 'entry' : 'entries'}`;
@@ -338,7 +339,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (!entry) return;
     deletingId = id;
     document.getElementById('deleteModalText').innerHTML =
-      `This removes <strong>@${escapeHtml(entry.username)}</strong>’s order (${formatPeso(SparkzStore.entryTotal(entry))}) from parcel <strong>${escapeHtml(entry.orderCode)}</strong>.`;
+      `This removes <strong>@${escapeHtml(entry.username)}</strong>’s order (${formatPeso(SparkzStore.entryTotalWithFee(entry))}) from parcel <strong>${escapeHtml(entry.orderCode)}</strong>.`;
     deleteModal.show();
   }
   document.getElementById('confirmDelete').addEventListener('click', () => {

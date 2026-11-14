@@ -4,7 +4,7 @@
 const SparkzStore = (() => {
   const STORAGE_KEY = 'sparkz-hub:v1';
   const BACKUP_KEY = 'sparkz-hub:v1:pre-server-backup';
-  const STORE_VERSION = 9; // Parcel DoP and Discord post link stored on each batch
+  const STORE_VERSION = 10; // Parcel DoP, Discord post link, description and per-parcel fee stored on each batch
 
   const PAYMENT_STATUSES = ['Pending', 'Paid', 'Cancelled'];
   const PARCEL_STATUSES = ['Secured', 'Arrived in KR', 'Arrived in CN', 'Arrived in JP', 'Arrived in PH'];
@@ -38,7 +38,7 @@ Pay via: {payment_methods}
 
 Please send your proof of payment in your ticket. Thank you!`;
 
-  const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}', '{dop}', '{fees}', '{post_link}'];
+  const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}', '{dop}', '{fees}', '{post_link}', '{parcel_fee}'];
 
   /* Default ISF rates for a brand-new sheet when there is no previous sheet to
      copy from: PC is ₱20 per item, every other type is blank (null = no rate
@@ -224,6 +224,7 @@ Please send your proof of payment in your ticket. Thank you!`;
       if (b.dop === undefined) { b.dop = ''; batchesDirty = true; }
       if (b.postLink === undefined) { b.postLink = ''; batchesDirty = true; }
       if (b.description === undefined) { b.description = ''; batchesDirty = true; }
+      if (b.fee === undefined) { b.fee = 0; batchesDirty = true; }
     });
     const sheets = Array.isArray(state.isfSheets) ? state.isfSheets : [];
     let sheetsDirty = false;
@@ -640,7 +641,38 @@ Please send your proof of payment in your ticket. Thank you!`;
   const entryTotal = (entry) => entry.items.reduce((sum, i) => sum + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
   const itemCount = (entry) => entry.items.reduce((sum, i) => sum + (Number(i.qty) || 0), 0);
 
-  /* ---------- ISF sheets ---------- */
+  /* The Order Code's fee, charged once to the first non-cancelled entry of each
+   username in that parcel (by createdAt, then array order). Computed on the fly
+   from the full state, never from a filtered list. */
+const getBatchFee = (code) => {
+  const batch = (state.batches || []).find((b) => b.code === code);
+  return batch ? Number(batch.fee) || 0 : 0;
+};
+
+const getEntryFee = (entry) => {
+  if (!entry || entry.paymentStatus === 'Cancelled') return 0;
+  const fee = getBatchFee(entry.orderCode);
+  if (!fee) return 0;
+  /* The carrier is the first non-cancelled entry of THIS username in this Order
+     Code (by createdAt, then array order), so every username pays once. */
+  const key = normalizeUsername(entry.username);
+  const mine = (state.entries || [])
+    .filter((e) => e.orderCode === entry.orderCode && e.paymentStatus !== 'Cancelled' && normalizeUsername(e.username) === key)
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => (a.e.createdAt - b.e.createdAt) || (a.i - b.i));
+  return mine.length && mine[0].e.id === entry.id ? fee : 0;
+};
+
+const entryTotalWithFee = (entry) => round2(entryTotal(entry) + getEntryFee(entry));
+
+/* Fee shown on the buyer's message: every non-cancelled entry of the buyer
+   shows the Order Code's fee, not just the entry that carries it. */
+const getBuyerFee = (entry) => {
+  if (!entry || entry.paymentStatus === 'Cancelled') return 0;
+  return getBatchFee(entry.orderCode);
+};
+
+/* ---------- ISF sheets ---------- */
 
   /* Pure calculation: no storage access, no DOM. Uses the sheet's own rates
      (sheet.rates, keyed by ISF type id). For each buyer with at least one
@@ -1043,6 +1075,19 @@ Please send your proof of payment in your ticket. Thank you!`;
     return true;
   }
 
+  /* Set a parcel's fee: number or numeric string, blank → 0. Rejects negative
+     and non-numeric values (false). Rounded to 2 decimals, capped at 1,000,000. */
+  function setBatchFee(code, amount) {
+    const batch = state.batches.find((b) => b.code === code);
+    if (!batch) return false;
+    if (amount === '' || amount === null || amount === undefined) { batch.fee = 0; persist(); return true; }
+    const num = Number(amount);
+    if (!Number.isFinite(num) || num < 0) return false;
+    batch.fee = Math.min(round2(num), 1000000);
+    persist();
+    return true;
+  }
+
   /* Delete an Order Code (parcel): its batch, every entry under it, and — when
      it was the latest number for its prefix — that number so it can be reused.
      Refuses when the code is on an ISF sheet; the caller tells the user. */
@@ -1215,6 +1260,11 @@ Please send your proof of payment in your ticket. Thank you!`;
     setBatchDop,
     setBatchPostLink,
     setBatchDescription,
+    setBatchFee,
+    getBatchFee,
+    getEntryFee,
+    entryTotalWithFee,
+    getBuyerFee,
     deleteBatch,
     addEntry,
     updateEntry,

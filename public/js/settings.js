@@ -258,13 +258,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     dop: '2026-11-28',
     postLink: 'https://discord.com/channels/123456789012345678/123456789012345678/123456789012345678', // preview only; never stored
     isfFee: 120, // preview only; never stored
+    parcelFee: 40, // preview only; never stored
   };
   function renderTemplate() {
     document.getElementById('templatePreview').textContent = renderConfirmation(sample, templateInput.value);
   }
 
   document.getElementById('placeholderChips').innerHTML = TEMPLATE_PLACEHOLDERS
-    .map((p) => `<button type="button" class="placeholder-chip" data-insert="${escapeHtml(p)}">${escapeHtml(p)}</button>`)
+    .map((p) => `<button type="button" class="placeholder-chip" data-insert="${escapeHtml(p)}">${escapeHtml(p === '{parcel_fee}' ? 'Fee set on the Order Code' : p)}</button>`)
     .join('');
   document.getElementById('placeholderChips').addEventListener('click', (e) => {
     const chip = e.target.closest('[data-insert]');

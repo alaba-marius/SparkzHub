@@ -260,12 +260,15 @@ const Sparkz = (() => {
       '{username}': entry.username,
       '{order_code}': entry.orderCode,
       '{items}': items,
-      '{total}': formatPeso(SparkzStore.entryTotal(entry)),
+      '{total}': formatPeso(SparkzStore.entryTotalWithFee(entry)),
       '{payment_status}': entry.paymentStatus,
       '{payment_methods}': paymentMethods,
       '{dop}': dopIso ? SparkzStore.formatDate(dopIso) : 'TBA',
       '{fees}': isfFee.status === 'ok' ? formatPeso(isfFee.total) : 'TBA',
       '{post_link}': postLink || '(no post link set)',
+      '{parcel_fee}': entry.parcelFee !== undefined
+        ? formatPeso(entry.parcelFee) // lets the Settings preview sample supply a fake value
+        : formatPeso(SparkzStore.getBuyerFee(entry)),
     };
     let text = template;
     Object.entries(values).forEach(([key, value]) => { text = text.split(key).join(value); });

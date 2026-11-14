@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const parcelLink = document.getElementById('parcelLink');
   const parcelDopHint = document.getElementById('parcelDopHint');
   const parcelDescription = document.getElementById('parcelDescription');
+  const parcelFee = document.getElementById('parcelFee');
   const deleteParcelBtn = document.getElementById('deleteParcelBtn');
   const descCounter = document.getElementById('descCounter');
   const orderTotal = document.getElementById('orderTotal');
@@ -60,6 +61,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     parcelLink.value = postLink;
     parcelDescription.disabled = !hasParcel;
     parcelDescription.value = description;
+    const fee = batch ? batch.fee : 0;
+    parcelFee.disabled = !hasParcel;
+    parcelFee.value = fee > 0 ? fee.toFixed(2) : '';
     deleteParcelBtn.disabled = !hasParcel;
     descCounter.textContent = `${description.length} / 1000`;
     parcelDopHint.textContent = hasParcel
@@ -74,11 +78,11 @@ document.addEventListener('DOMContentLoaded', async () => {
               <div class="mini-buyer-name">@${escapeHtml(e.username)}</div>
               <div class="mini-buyer-sub">${e.items.length} ${e.items.length === 1 ? 'product' : 'products'} · ${paymentBadge(e.paymentStatus)}</div>
             </div>
-            <span class="mini-buyer-total">${formatPeso(SparkzStore.entryTotal(e))}</span>
+            <span class="mini-buyer-total">${formatPeso(SparkzStore.entryTotalWithFee(e))}</span>
           </div>`).join('')
       : `<p class="small text-muted py-3 mb-0 text-center">${hasParcel ? 'No buyers yet — the first saved order will appear here.' : 'No parcel yet — create one above to start saving orders.'}</p>`;
 
-    const total = entries.filter((e) => e.paymentStatus !== 'Cancelled').reduce((s, e) => s + SparkzStore.entryTotal(e), 0);
+    const total = entries.filter((e) => e.paymentStatus !== 'Cancelled').reduce((s, e) => s + SparkzStore.entryTotalWithFee(e), 0);
     document.getElementById('parcelTotal').textContent = formatPeso(total);
     updateMeta();
     Sparkz.renderShell();
@@ -207,6 +211,29 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   });
 
+  parcelFee.addEventListener('input', () => {
+    parcelFee.classList.remove('is-invalid');
+  });
+
+  parcelFee.addEventListener('change', (event) => {
+    const code = SparkzStore.getCurrentBatch();
+    if (!code) return;
+    const value = event.target.value.trim();
+    event.target.value = value;
+    if (!SparkzStore.setBatchFee(code, value)) {
+      parcelFee.classList.add('is-invalid');
+      showToast(`Invalid fee for ${escapeHtml(code)}.`, { variant: 'danger' });
+      return;
+    }
+    parcelFee.classList.remove('is-invalid');
+    if (value) {
+      showToast(`Fee of ${formatPeso(Number(value))} saved for ${escapeHtml(code)}.`);
+    } else {
+      showToast(`Fee cleared for ${escapeHtml(code)}.`);
+    }
+    renderBatch();
+  });
+
   deleteParcelBtn.addEventListener('click', () => {
     const code = SparkzStore.getCurrentBatch();
     if (!code) return;
@@ -256,7 +283,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     showToast(
-      `Saved <strong>@${escapeHtml(name)}</strong>’s order (${formatPeso(SparkzStore.entryTotal(entry))}) to ${escapeHtml(orderCode)}.`,
+      `Saved <strong>@${escapeHtml(name)}</strong>’s order (${formatPeso(SparkzStore.entryTotalWithFee(entry))}) to ${escapeHtml(orderCode)}.`,
       { actionHref: `index.html?highlight=${encodeURIComponent(entry.id)}`, actionLabel: 'View in Masterlist →' },
     );
     hideNewBatchBanner();
