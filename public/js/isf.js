@@ -403,11 +403,38 @@ document.addEventListener('DOMContentLoaded', async () => {
       const entries = SparkzStore.getEntries();
       const locked = Boolean(sheet.locked);
       const viewData = locked && sheet.snapshot ? sheet.snapshot : SparkzStore.computeIsfSheet(sheet, entries);
+      const byCode = new Map(photos.map((p) => [p.order_code, p]));
+      const photosMap = {};
+      const skipped = [];
+      await Promise.all((sheet.parcelCodes || []).map(async (code) => {
+        const entry = byCode.get(code);
+        if (!entry) return;
+        let extension = 'jpeg';
+        if (entry.mime === 'image/png') extension = 'png';
+        else if (entry.mime && entry.mime !== 'image/jpeg') { skipped.push(code); return; }
+        try {
+          const res = await fetch(`/api/photos/${encodeURIComponent(code)}`, { credentials: 'same-origin' });
+          if (!res.ok) { skipped.push(code); return; }
+          const buffer = await res.arrayBuffer();
+          let width = entry.width;
+          let height = entry.height;
+          if (!width || !height) {
+            const bitmap = await createImageBitmap(new Blob([buffer]));
+            width = bitmap.width;
+            height = bitmap.height;
+            bitmap.close();
+          }
+          if (width > 0 && height > 0) photosMap[code] = { buffer, extension, width, height };
+          else skipped.push(code);
+        } catch { skipped.push(code); }
+      }));
+
       const workbook = SparkzIsfExport.buildWorkbook(ExcelJS, sheet, viewData, entries, {
         normalizeUsername: SparkzStore.normalizeUsername,
+        photos: photosMap,
       });
-      const buffer = await workbook.xlsx.writeBuffer();
-      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const xlsxBuffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([xlsxBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
       const url = URL.createObjectURL(blob);
       const a = Object.assign(document.createElement('a'), { href: url, download: `${safeTitle(sheet.title)}.xlsx` });
       document.body.appendChild(a);
@@ -415,6 +442,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
       showToast('ISF sheet exported as Excel.');
+      if (skipped.length) {
+        showToast('Exported, but couldn\'t load photos for: ' + skipped.map(escapeHtml).join(', ') + '.');
+      }
     } catch (error) {
       console.error(error);
       showToast("Couldn't build the Excel file: " + error.message, { variant: 'danger' });

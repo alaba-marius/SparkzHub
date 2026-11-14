@@ -412,6 +412,41 @@ const SparkzIsfExport = (() => {
       });
       borderRange(ws, dataStart, 1, r - 1, 1, borderMedium('4A86E8'));
 
+      /* Photo frame geometry (pixels): column 1 is 50 wide → frameColPx = 50×7 = 350,
+         frameW = Math.round(50×7 + 5) = 355, frameH = number of data rows in the block
+         (r − dataStart) × DATA_ROW_HEIGHT pt converted to px (× 96/72). The photo is
+         centered inside a 10 px padded inner box, scaled to fit but never enlarged past
+         1.5× its natural size, then anchored with ExcelJS native EMU anchors
+         (9525 EMU per pixel) at the frame's top-left cell. */
+      const photo = helpers && helpers.photos && helpers.photos[code];
+      if (photo && photo.buffer && photo.width > 0 && photo.height > 0) {
+        ws.getCell(dataStart, 1).value = ''; // clear the placeholder, keep fill, border and size
+        const EMU = 9525;
+        const frameW = Math.round(50 * 7 + 5);
+        const rowPx = DATA_ROW_HEIGHT * 96 / 72;
+        const frameH = (r - dataStart) * rowPx;
+        const pad = 10;
+        const availW = frameW - 2 * pad;
+        const availH = frameH - 2 * pad;
+        let scale = Math.min(availW / photo.width, availH / photo.height);
+        if (scale > 1.5) scale = 1.5;
+        const drawW = photo.width * scale;
+        const drawH = photo.height * scale;
+        const leftPx = (frameW - drawW) / 2;
+        const topPx = (frameH - drawH) / 2;
+        const imageId = workbook.addImage({ buffer: photo.buffer, extension: photo.extension });
+        ws.addImage(imageId, {
+          tl: {
+            nativeCol: 0,
+            nativeColOff: Math.round(leftPx * EMU),
+            nativeRow: (dataStart - 1) + Math.floor(topPx / rowPx),
+            nativeRowOff: Math.round((topPx % rowPx) * EMU),
+          },
+          ext: { width: drawW, height: drawH },
+          editAs: 'oneCell',
+        });
+      }
+
       r++; // blank row between blocks
     });
 
