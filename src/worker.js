@@ -62,6 +62,8 @@ async function handleApi(request, env, url, lower) {
     if (request.method === 'POST') return handleLogout(request, env, url);
   } else if (lower === '/api/me') {
     if (request.method === 'GET') return handleMe(request, env);
+  } else if (lower === '/api/state') {
+    return handleState(request, env);
   }
 
   // Every other /api endpoint needs a valid, unexpired session.
@@ -165,6 +167,88 @@ async function handleMe(request, env) {
   const session = await getSession(request, env);
   if (!session) return json({ error: 'unauthorized' }, 401);
   return json({ username: session.username });
+}
+
+async function handleState(request, env) {
+  const session = await getSession(request, env);
+  if (!session) return json({ error: 'unauthorized' }, 401);
+
+  if (request.method === 'GET') return handleStateGet(env);
+  if (request.method === 'PUT') return handleStatePut(request, env, session);
+  return json({ error: 'method_not_allowed' }, 405);
+}
+
+async function handleStateGet(env) {
+  const row = await env.DB.prepare(
+    'select state_json, revision, updated_at, updated_by from app_state where id = 1'
+  ).first();
+  if (!row) return json({ revision: 0, state: null });
+  return json({
+    revision: row.revision,
+    state: JSON.parse(row.state_json),
+    updated_at: row.updated_at,
+    updated_by: row.updated_by,
+  });
+}
+
+async function handleStatePut(request, env, session) {
+  if (!request.headers.get('content-type')?.includes('application/json')) {
+    return json({ error: 'bad_request' }, 400);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ error: 'bad_request' }, 400);
+  }
+
+  if (!Number.isInteger(body?.baseRevision) || body.baseRevision < 0) {
+    return json({ error: 'bad_request' }, 400);
+  }
+
+  const state = body.state;
+  if (
+    state === null ||
+    typeof state !== 'object' ||
+    Array.isArray(state) ||
+    typeof state.version !== 'number'
+  ) {
+    return json({ error: 'bad_request' }, 400);
+  }
+
+  if (JSON.stringify(state).length > 1500000) {
+    return json({ error: 'too_large' }, 413);
+  }
+
+  const now = new Date().toISOString();
+  const stateJson = JSON.stringify(state);
+
+  let result;
+  if (body.baseRevision === 0) {
+    // Insert only when no row exists yet; first write becomes revision 1.
+    result = await env.DB.prepare(
+      'insert into app_state (id, state_json, revision, updated_at, updated_by) ' +
+      'select 1, ?, 1, ?, ? where not exists (select 1 from app_state where id = 1)'
+    ).bind(stateJson, now, session.username).run();
+  } else {
+    result = await env.DB.prepare(
+      'update app_state set state_json = ?, revision = revision + 1, updated_at = ?, updated_by = ? ' +
+      'where id = 1 and revision = ?'
+    ).bind(stateJson, now, session.username, body.baseRevision).run();
+  }
+
+  if (result.meta.changes === 1) {
+    return json({ ok: true, revision: body.baseRevision === 0 ? 1 : body.baseRevision + 1 });
+  }
+
+  const row = await env.DB.prepare(
+    'select state_json, revision from app_state where id = 1'
+  ).first();
+  const current = row
+    ? { revision: row.revision, state: JSON.parse(row.state_json) }
+    : { revision: 0, state: null };
+  return json({ error: 'conflict', revision: current.revision, state: current.state }, 409);
 }
 
 async function getSession(request, env) {
