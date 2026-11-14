@@ -141,6 +141,24 @@ body {
   color: var(--sz-ink);
   border-color: rgba(36, 38, 42, 0.5);
 }
+.btn-outline-danger {
+  --bs-btn-color: var(--sz-overdue);
+  --bs-btn-border-color: var(--sz-overdue);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--sz-overdue);
+  --bs-btn-hover-border-color: var(--sz-overdue);
+  --bs-btn-active-bg: var(--sz-overdue);
+  --bs-btn-active-border-color: var(--sz-overdue);
+  --bs-btn-active-color: #fff;
+  --bs-btn-focus-shadow-rgb: 185, 28, 28;
+  --bs-btn-disabled-color: rgba(185, 28, 28, 0.5);
+  --bs-btn-disabled-bg: transparent;
+  --bs-btn-disabled-border-color: rgba(185, 28, 28, 0.5);
+}
+.btn-outline-danger:focus {
+  box-shadow: 0 0 0 0.22rem rgba(185, 28, 28, 0.35);
+  border-color: var(--sz-overdue);
+}
 .btn-icon {
   width: 36px;
   height: 36px;
@@ -216,9 +234,12 @@ body {
   color: var(--sz-muted);
   font-weight: 500;
 }
+.form-check-input {
+  border: 1px solid var(--sz-muted);
+}
 .form-check-input:checked {
-  background-color: var(--sz-brand);
-  border-color: var(--sz-brand);
+  background-color: var(--sz-brand-deep);
+  border-color: var(--sz-brand-deep);
 }
 .form-check-input:focus {
   border-color: var(--sz-brand-deep);
@@ -708,6 +729,15 @@ body {
   text-decoration: underline;
 }
 
+/* Breadcrumb “Back to Masterlist” link: brand link token (#0A5C82) + hover state */
+nav[aria-label="Breadcrumb"] a {
+  color: var(--bs-link-color);
+}
+nav[aria-label="Breadcrumb"] a:hover {
+  color: var(--bs-link-hover-color);
+  text-decoration: underline;
+}
+
 /* ---------- Batch groups ---------- */
 .batch-card {
   margin-bottom: 1rem;
@@ -1019,6 +1049,9 @@ body {
 .dropdown-item.text-danger:hover {
   background: var(--sz-overdue-soft);
   color: var(--sz-overdue);
+}
+.text-danger {
+  color: var(--sz-overdue) !important;
 }
 
 /* ---------- Empty states ---------- */
@@ -1560,6 +1593,7 @@ body {
   white-space: nowrap;
   vertical-align: middle;
 }
+.table-sz th,
 .table-sz td {
   padding: 0.85rem 1rem;
   border-color: var(--sz-border);
@@ -1639,8 +1673,15 @@ body {
 .prefix-row .form-check {
   display: flex;
   align-items: center;
+  gap: 0.5rem;
   margin: 0;
   width: auto;
+  padding-left: 0;
+}
+.prefix-row .form-check-input {
+  float: none;
+  margin: 0;
+  flex: 0 0 auto;
 }
 
 .prefix-row {
@@ -1744,6 +1785,11 @@ body {
 #profileForm .form-control,
 #profileForm .form-select {
   height: 2.6rem;
+}
+#profileCurrency {
+  background-color: #fff;
+  color: var(--sz-ink);
+  opacity: 1;
 }
 
 /* ---------- Payment methods ---------- */
