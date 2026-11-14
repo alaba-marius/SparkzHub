@@ -3,9 +3,13 @@
   "name": "sparkz-hub",
   "main": "src/worker.js",
   "compatibility_date": "2026-11-14",
+  "vars": {
+    "ADMIN_USERNAME": "sparkzAdmin"
+  },
   "assets": {
     "directory": "./public",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "run_worker_first": true
   },
   "d1_databases": [
     {

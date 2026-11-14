@@ -124,9 +124,23 @@ const Sparkz = (() => {
             <ul class="dropdown-menu shadow-sm">
               <li><a class="dropdown-item" href="settings.html#account"><i class="bi bi-person me-2" aria-hidden="true"></i>Account & profile</a></li>
               <li><a class="dropdown-item" href="settings.html#data"><i class="bi bi-cloud-arrow-down me-2" aria-hidden="true"></i>Data & backup</a></li>
+              <li><button class="dropdown-item text-danger" type="button" id="szLogout"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>Log out</button></li>
             </ul>
           </div>
         </div>`;
+    }
+
+    const logoutBtn = document.getElementById('szLogout');
+    if (logoutBtn) {
+      logoutBtn.addEventListener('click', async (event) => {
+        event.preventDefault();
+        try {
+          await fetch('/api/logout', { method: 'POST', credentials: 'include' });
+        } catch {
+          // Best effort: the server clears the cookie on the response anyway.
+        }
+        location.href = '/login';
+      });
     }
 
     if (topbar) {

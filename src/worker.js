@@ -1,33 +1,241 @@
+const ITERATIONS = 100000; // Workers maximum for PBKDF2
+const SESSION_MAX_AGE = 2592000; // 30 days in seconds
+const COOKIE_NAME = 'sz_session';
+const LOGIN_PATHS = ['/login', '/login.html'];
+const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const RATE_LIMIT_MAX_FAILURES = 5;
+// Dummy salt (hex) used when a username is unknown, so a missing-admin failure
+// does the same PBKDF2 work as a wrong-password failure.
+const DUMMY_SALT_HEX = '00000000000000000000000000000000';
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    const lower = url.pathname.toLowerCase();
 
-    if (url.pathname.startsWith("/api/")) {
-      if (url.pathname === "/api/health") {
-        const { results } = await env.DB.prepare(
-          "select value from app_meta where key = 'schema_version'"
-        ).all();
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            schema_version: results.length ? results[0].value : null,
-            time: new Date().toISOString(),
-          }),
-          {
-            status: 200,
-            headers: {
-              "content-type": "application/json",
-              "cache-control": "no-store",
-            },
-          }
-        );
-      }
-      return new Response(JSON.stringify({ error: "not_found" }), {
-        status: 404,
-        headers: { "content-type": "application/json" },
-      });
+    if (lower.startsWith('/api/')) {
+      return handleApi(request, env, url, lower);
     }
 
+    // Static assets and favicon-type files are always public.
+    if (
+      lower.startsWith('/css/') ||
+      lower.startsWith('/js/') ||
+      lower === '/favicon.ico' ||
+      lower.startsWith('/favicon.')
+    ) {
+      return env.ASSETS.fetch(request);
+    }
+
+    const session = await getSession(request, env);
+
+    if (LOGIN_PATHS.includes(lower)) {
+      if (session) return redirectTo(url.origin + '/');
+      return env.ASSETS.fetch(new Request(url.origin + '/login'));
+    }
+
+    if (!session) return redirectTo(url.origin + '/login');
     return env.ASSETS.fetch(request);
   },
 };
+
+async function handleApi(request, env, url, lower) {
+  // Every non-GET /api request needs an Origin header matching the request host.
+  if (request.method !== 'GET' && request.headers.get('origin') !== url.origin) {
+    return json({ error: 'forbidden' }, 403);
+  }
+
+  if (lower === '/api/health') {
+    const { results } = await env.DB.prepare(
+      "select value from app_meta where key = 'schema_version'"
+    ).all();
+    return json({
+      ok: true,
+      schema_version: results.length ? results[0].value : null,
+      time: new Date().toISOString(),
+    });
+  }
+
+  if (lower === '/api/login') {
+    if (request.method === 'POST') return handleLogin(request, env, url);
+  } else if (lower === '/api/logout') {
+    if (request.method === 'POST') return handleLogout(request, env, url);
+  } else if (lower === '/api/me') {
+    if (request.method === 'GET') return handleMe(request, env);
+  }
+
+  // Every other /api endpoint needs a valid, unexpired session.
+  const session = await getSession(request, env);
+  if (!session) return json({ error: 'unauthorized' }, 401);
+  return json({ error: 'not_found' }, 404);
+}
+
+async function handleLogin(request, env, url) {
+  if (!request.headers.get('content-type')?.includes('application/json')) {
+    return json({ error: 'forbidden' }, 403);
+  }
+
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const now = new Date().toISOString();
+  const windowStart = new Date(Date.now() - RATE_LIMIT_WINDOW_MS).toISOString();
+
+  const attemptRow = await env.DB.prepare(
+    'select count(*) as c from login_attempts where ip = ? and at > ?'
+  ).bind(ip, windowStart).first();
+  if (Number(attemptRow?.c) > RATE_LIMIT_MAX_FAILURES) {
+    return json({ error: 'too_many_attempts' }, 429);
+  }
+
+  let username = '';
+  let password = '';
+  try {
+    const body = await request.json();
+    if (typeof body.username === 'string') username = body.username;
+    if (typeof body.password === 'string') password = body.password;
+  } catch {
+    // malformed body: treated as a failed credential check below
+  }
+
+  const adminCount = await env.DB.prepare('select count(*) as c from admins').first();
+  const isEmpty = Number(adminCount?.c) === 0;
+
+  let admin = null;
+  if (
+    isEmpty &&
+    constantTimeEqual(username.toLowerCase(), (env.ADMIN_USERNAME || '').toLowerCase()) &&
+    constantTimeEqual(password, env.ADMIN_PASSWORD || '')
+  ) {
+    // First-admin bootstrap: create the admin from env.ADMIN_PASSWORD, then log in.
+    const salt = randomBytes(16);
+    const passwordHash = await pbkdf2Sha256(password, salt, ITERATIONS);
+    await env.DB.prepare(
+      'insert into admins (username, password_hash, password_salt, iterations, created_at) values (?, ?, ?, ?, ?)'
+    ).bind(username, passwordHash, hex(salt), ITERATIONS, now).run();
+    const row = await env.DB.prepare('select id from admins where username = ?').bind(username).first();
+    admin = { id: row.id, username };
+  } else {
+    admin = await env.DB.prepare(
+      'select id, username, password_hash, password_salt, iterations from admins where username = ?'
+    ).bind(username).first();
+    if (admin) {
+      const providedHash = await pbkdf2Sha256(password, hexToBytes(admin.password_salt), admin.iterations);
+      if (!constantTimeEqual(providedHash, admin.password_hash)) admin = null;
+    } else {
+      // Unknown username: do the same work so failures take similar time.
+      await pbkdf2Sha256(password, hexToBytes(DUMMY_SALT_HEX), ITERATIONS);
+    }
+  }
+
+  if (!admin) {
+    await env.DB.prepare('insert into login_attempts (ip, at) values (?, ?)').bind(ip, now).run();
+    return json({ error: 'invalid_credentials' }, 401);
+  }
+
+  return createSession(env, admin, request, url);
+}
+
+async function createSession(env, admin, request, url) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const now = new Date().toISOString();
+  const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const token = hex(randomBytes(32));
+
+  await env.DB.prepare('delete from login_attempts where ip = ?').bind(ip).run();
+  await env.DB.prepare('delete from sessions where expires_at <= ?').bind(now).run();
+  await env.DB.prepare(
+    'insert into sessions (token_hash, admin_id, created_at, expires_at) values (?, ?, ?, ?)'
+  ).bind(await sha256Hex(token), admin.id, now, expiresAt).run();
+
+  return json(
+    { ok: true, username: admin.username },
+    200,
+    { 'set-cookie': cookieString(token, url) }
+  );
+}
+
+async function handleLogout(request, env, url) {
+  const token = getCookie(request.headers.get('cookie'), COOKIE_NAME);
+  if (token) {
+    await env.DB.prepare('delete from sessions where token_hash = ?').bind(await sha256Hex(token)).run();
+  }
+  return json({ ok: true }, 200, { 'set-cookie': cookieString('', url, 0) });
+}
+
+async function handleMe(request, env) {
+  const session = await getSession(request, env);
+  if (!session) return json({ error: 'unauthorized' }, 401);
+  return json({ username: session.username });
+}
+
+async function getSession(request, env) {
+  const token = getCookie(request.headers.get('cookie'), COOKIE_NAME);
+  if (!token) return null;
+  const now = new Date().toISOString();
+  const row = await env.DB.prepare(
+    'select a.username from sessions s join admins a on a.id = s.admin_id where s.token_hash = ? and s.expires_at > ?'
+  ).bind(await sha256Hex(token), now).first();
+  return row ? { username: row.username } : null;
+}
+
+function getCookie(cookieHeader, name) {
+  const match = (cookieHeader || '').match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+  return match ? match[1] : null;
+}
+
+function json(body, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json',
+      'cache-control': 'no-store',
+      ...extraHeaders,
+    },
+  });
+}
+
+function cookieString(token, url, maxAge = SESSION_MAX_AGE) {
+  const secure = url.protocol === 'https:' ? '; Secure' : '';
+  return `${COOKIE_NAME}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`;
+}
+
+function redirectTo(location) {
+  return new Response(null, { status: 302, headers: { location } });
+}
+
+function hex(bytes) {
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(text) {
+  return new Uint8Array(text.match(/[0-9a-f]{2}/gi).map((h) => parseInt(h, 16)));
+}
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return hex(digest);
+}
+
+async function pbkdf2Sha256(password, salt, iterations) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+    key,
+    256
+  );
+  return hex(bits);
+}
+
+function randomBytes(n) {
+  const bytes = new Uint8Array(n);
+  crypto.getRandomValues(bytes);
+  return bytes;
+}
+
+function constantTimeEqual(a, b) {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  let diff = x.length ^ y.length;
+  const len = Math.min(x.length, y.length);
+  for (let i = 0; i < len; i += 1) diff |= x[i] ^ y[i];
+  return diff === 0;
+}

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#8DDAFF">
+  <title>Log in · Sparkz Hub</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="css/styles.css" rel="stylesheet">
+  <style>
+    body.login-page {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      background: var(--sz-bg);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      padding: 0 1rem;
+    }
+  </style>
+</head>
+<body class="login-page">
+  <div class="login-card">
+    <div class="card-soft">
+      <div class="card-body">
+        <div class="d-flex align-items-center justify-content-center mb-3">
+          <span class="brand-mark" aria-hidden="true"><i class="bi bi-stars"></i></span>
+          <span class="fw-semibold" style="font-size: 1.05rem; color: var(--sz-ink)">Sparkz Hub</span>
+        </div>
+        <h2 class="h4 fw-semibold mb-1">Log in</h2>
+        <p class="text-muted small mb-3">Sign in to your Sparkz Hub account.</p>
+        <form id="loginForm" novalidate>
+          <div class="mb-3">
+            <label class="form-label" for="loginUsername">Username</label>
+            <input type="text" class="form-control" id="loginUsername" autocomplete="username" required>
+            <div class="invalid-feedback">Enter your username.</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="loginPassword">Password</label>
+            <input type="password" class="form-control" id="loginPassword" autocomplete="current-password" required>
+            <div class="invalid-feedback">Enter your password.</div>
+          </div>
+          <button type="submit" class="btn btn-primary w-100" id="loginSubmit">Log in</button>
+        </form>
+        <div id="loginError" class="d-none text-danger small mb-3" role="alert" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="js/login.js"></script>
+</body>
+</html>
