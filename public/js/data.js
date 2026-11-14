@@ -1,6 +1,9 @@
-/* Sparkz Hub — mock data store (frontend prototype, persisted to localStorage) */
+/* Sparkz Hub — data store. State loads from the server (/api/state) and is saved
+   back through it. Falls back to localStorage only in local-only mode (server
+   empty, local data present) until the first upload. */
 const SparkzStore = (() => {
   const STORAGE_KEY = 'sparkz-hub:v1';
+  const BACKUP_KEY = 'sparkz-hub:v1:pre-server-backup';
   const STORE_VERSION = 9; // Parcel DoP and Discord post link stored on each batch
 
   const PAYMENT_STATUSES = ['Pending', 'Paid', 'Cancelled'];
@@ -269,7 +272,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     });
     state.isfSheets = sheets;
     if (sheetsDirty || batchesDirty) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* no-op */ }
+      markDirty(); // was a localStorage write here; now persisted after load
     }
     state = mergeSettingsDefaults(state);
     repairCorruptedData(state);
@@ -340,29 +343,298 @@ Please send your proof of payment in your ticket. Thank you!`;
     }
 
     if (dirty) {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* no-op */ }
+      markDirty(); // was a localStorage write here; now persisted after load
     }
   }
 
-  function load() {
+  /* ------------------------------------------------------------------ */
+  /* Server sync                                                        */
+  /* ------------------------------------------------------------------ */
+
+  let state = null; // empty until the initial server load resolves
+  let revision = 0;
+  let localOnly = false; // true when the server is empty and we run off localStorage
+  let conflictLocked = false; // set on 409: stop all saving until a reload
+  let dirty = false; // migration/repair changed data; persist after load
+
+  function markDirty() { dirty = true; }
+
+  function readLocalStorage() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return migrate(JSON.parse(raw));
-    } catch (error) {
-      console.warn('Sparkz Hub: could not read saved data, using sample data.', error);
-    }
-    return seed();
+      return raw ? JSON.parse(raw) : null;
+    } catch { return null; }
   }
 
-  let state = load();
+  function writeLocalStorage() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* no-op */ }
+  }
+
+  /* Readiness: SparkzStore.ready resolves after the initial server load. Until
+     then the store is empty by design — no page may read it. */
+  let readyResolve;
+  const ready = new Promise((resolve) => { readyResolve = resolve; });
+  const whenReady = (fn) => ready.then(fn);
+
+  /* Persist machinery: debounced PUT, one request in flight, retry with backoff. */
+  let persistTimer = null;
+  let retryTimer = null;
+  let retryCount = 0;
+  let inFlight = false;
+  let pending = null; // { state } snapshot awaiting the server
+  let keepaliveNext = false; // true when the next flush may outlive the page
+
+  function showServerUnavailable() {
+    document.body.textContent = '';
+    const box = document.createElement('div');
+    box.style.padding = '2rem';
+    box.setAttribute('role', 'alert');
+    box.setAttribute('aria-live', 'polite');
+    const msg = document.createElement('h1');
+    msg.textContent = "Can't reach the server";
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Retry';
+    retry.addEventListener('click', () => location.reload());
+    box.appendChild(msg);
+    box.appendChild(retry);
+    document.body.appendChild(box);
+  }
+
+  async function load() {
+    try {
+      const res = await fetch('/api/state', { credentials: 'same-origin' });
+      if (res.status === 401) { location.href = '/login'; return; }
+      if (!res.ok) { showServerUnavailable(); return; }
+      const body = await res.json();
+      revision = Number.isInteger(body.revision) && body.revision >= 0 ? body.revision : 0;
+      if (body.state) {
+        state = migrate(body.state);
+        localOnly = false;
+      } else {
+        const local = readLocalStorage();
+        if (local) {
+          state = migrate(local);
+          revision = 0;
+          localOnly = true;
+        } else {
+          state = seed();
+          revision = 0;
+          localOnly = false;
+        }
+      }
+      if (dirty) {
+        if (localOnly) writeLocalStorage();
+        else persist();
+        dirty = false;
+      }
+      if (localOnly) {
+        showSyncBanner({
+          kind: 'upload',
+          message: 'Your data is only saved in this browser. Upload it to the server so both admins can use it.',
+          actionLabel: 'Upload to server',
+          onAction: uploadToServer,
+        });
+      }
+      readyResolve();
+    } catch {
+      showServerUnavailable();
+    }
+  }
+
+  load(); // kick off the initial load (async; ready resolves when it finishes)
 
   function persist() {
+    if (conflictLocked) return;
+    if (localOnly) { writeLocalStorage(); return; }
+    pending = { state: clone(state) };
+    if (inFlight || retryTimer) return;
+    if (persistTimer) return;
+    persistTimer = setTimeout(flushPending, 400);
+  }
+
+  async function flushPending() {
+    if (inFlight || conflictLocked || localOnly || retryTimer || !pending) return;
+    const attempt = pending;
+    pending = null;
+    persistTimer = null;
+    inFlight = true;
+    let success = false;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (error) {
-      console.warn('Sparkz Hub: could not save data.', error);
+      const res = await fetch('/api/state', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        keepalive: keepaliveNext,
+        body: JSON.stringify({ baseRevision: revision, state: attempt.state }),
+      });
+      if (res.status === 200) {
+        const result = await res.json();
+        revision = Number.isInteger(result.revision) ? result.revision : revision;
+        hideSaveFailedBanner();
+        retryCount = 0;
+        success = true;
+      } else if (res.status === 409) {
+        const result = await res.json();
+        conflictLocked = true;
+        revision = Number.isInteger(result.revision) ? result.revision : revision;
+        showConflictBanner();
+        success = true;
+      } else if (res.status === 401) {
+        location.href = '/login';
+        success = true;
+      }
+      // 5xx or any other status: success stays false -> retry
+    } catch {
+      // network failure: success stays false -> retry
+    }
+    inFlight = false;
+    if (!success) {
+      pending = { state: clone(state) };
+      scheduleRetry();
+    }
+    if (pending && !persistTimer && !retryTimer && !inFlight && !conflictLocked && !localOnly) {
+      persistTimer = setTimeout(flushPending, 0);
     }
   }
+
+  function scheduleRetry() {
+    if (retryTimer) return;
+    showSaveFailedBanner();
+    const delay = retryCount < 3 ? [2000, 5000, 10000][retryCount] : 15000;
+    retryCount += 1;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      flushPending();
+    }, delay);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Upload from local-only mode                                        */
+  /* ------------------------------------------------------------------ */
+
+  async function uploadToServer() {
+    if (conflictLocked || localOnly === false) return;
+    try {
+      const res = await fetch('/api/state', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ baseRevision: 0, state: clone(state) }),
+      });
+      if (res.status === 200) {
+        const result = await res.json();
+        revision = Number.isInteger(result.revision) ? result.revision : revision;
+        localOnly = false;
+        // Keep a backup copy of the old local-only data, then drop the live key.
+        try {
+          const value = localStorage.getItem(STORAGE_KEY);
+          if (value !== null) localStorage.setItem(BACKUP_KEY, value);
+          localStorage.removeItem(STORAGE_KEY);
+        } catch { /* no-op */ }
+        hideUploadBanner();
+        showToast('Uploaded to server.');
+      } else if (res.status === 409) {
+        conflictLocked = true;
+        showSyncBanner({
+          kind: 'conflict',
+          message: 'The server already has data. Please reload to sync.',
+          actionLabel: 'Reload',
+          onAction: () => location.reload(),
+        });
+      } else if (res.status === 401) {
+        location.href = '/login';
+      } else {
+        showToast('Upload failed. Try again.', { variant: 'danger' });
+      }
+    } catch {
+      showToast('Upload failed. Try again.', { variant: 'danger' });
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* UI bridges (implemented in main.js; resolved at call time)         */
+  /* ------------------------------------------------------------------ */
+
+  function showSyncBanner(options) {
+    if (typeof Sparkz === 'undefined' || !Sparkz.showSyncBanner) return;
+    Sparkz.showSyncBanner(options);
+  }
+
+  function hideUploadBanner() {
+    if (typeof Sparkz === 'undefined' || !Sparkz.showSyncBanner) return;
+    Sparkz.showSyncBanner({ kind: 'upload', message: '' });
+  }
+
+  function showSaveFailedBanner() {
+    if (typeof Sparkz === 'undefined' || !Sparkz.showSyncBanner) return;
+    Sparkz.showSyncBanner({ kind: 'failed', message: "Can't save — retrying…" });
+  }
+
+  function hideSaveFailedBanner() {
+    if (typeof Sparkz === 'undefined' || !Sparkz.showSyncBanner) return;
+    Sparkz.showSyncBanner({ kind: 'failed', message: '' });
+  }
+
+  function showConflictBanner() {
+    if (typeof Sparkz === 'undefined' || !Sparkz.showSyncBanner) return;
+    Sparkz.showSyncBanner({
+      kind: 'conflict',
+      message: 'Someone else saved a newer version. Your last change was not saved.',
+      actionLabel: 'Reload',
+      onAction: () => location.reload(),
+    });
+  }
+
+  function showToast(message, options) {
+    if (typeof Sparkz === 'undefined' || !Sparkz.showToast) return;
+    Sparkz.showToast(message, options);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Page-leave / visibility handling                                   */
+  /* ------------------------------------------------------------------ */
+
+  addEventListener('beforeunload', (event) => {
+    if (pending) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+
+  let lastFreshnessCheck = 0;
+
+  addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      // Flush pending changes through the normal path so revision stays in sync.
+      if (pending && !inFlight && !conflictLocked && !localOnly && !retryTimer) {
+        if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+        keepaliveNext = true;
+        flushPending().finally(() => { keepaliveNext = false; });
+      }
+    } else {
+      const now = Date.now();
+      if (now - lastFreshnessCheck < 30000) return;
+      lastFreshnessCheck = now;
+      checkFreshness();
+    }
+  });
+
+  async function checkFreshness() {
+    if (conflictLocked || localOnly || pending) return;
+    if (document.querySelector('.modal.show')) return;
+    try {
+      const res = await fetch('/api/state', { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const body = await res.json();
+      const serverRev = Number.isInteger(body.revision) ? body.revision : 0;
+      if (serverRev > revision) location.reload();
+    } catch { /* ignore — server may be briefly unreachable */ }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Pure calculations (unchanged behaviour)                            */
+  /* ------------------------------------------------------------------ */
 
   const entryTotal = (entry) => entry.items.reduce((sum, i) => sum + (Number(i.qty) || 0) * (Number(i.price) || 0), 0);
   const itemCount = (entry) => entry.items.reduce((sum, i) => sum + (Number(i.qty) || 0), 0);
@@ -924,5 +1196,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     exportBackup,
     importBackup,
     reset,
+    ready,
+    whenReady,
   };
 })();

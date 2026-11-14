@@ -1,5 +1,6 @@
 /* Sparkz Hub — Add Orders page */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  await SparkzStore.ready;
   const { formatPeso, escapeHtml, paymentBadge, fillSelect, showToast, ProductEditor, formatDate } = Sparkz;
 
   const form = document.getElementById('orderForm');

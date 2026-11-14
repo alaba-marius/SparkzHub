@@ -55,7 +55,8 @@ const Sparkz = (() => {
     return html;
   }
 
-  function renderShell() {
+  async function renderShell() {
+    await SparkzStore.ready;
     const page = document.body.dataset.page;
     const sidebar = document.getElementById('sidebar');
     const topbar = document.getElementById('topbar');
@@ -179,6 +180,57 @@ const Sparkz = (() => {
     const toast = new bootstrap.Toast(el, { delay: 5000 });
     el.addEventListener('hidden.bs.toast', () => el.remove());
     toast.show();
+  }
+
+  /* Sync status banner: only one visible at a time, conflict > failed > upload.
+     Renders a fixed banner at the top of the content area. textContent only. */
+  let syncBannerKind = null;
+  const SYNC_PRIORITY = { upload: 1, failed: 2, conflict: 3 };
+
+  function ensureSyncBanner() {
+    let banner = document.getElementById('szSyncBanner');
+    if (banner) return banner;
+    banner = document.createElement('div');
+    banner.id = 'szSyncBanner';
+    banner.className = 'sz-sync-banner';
+    banner.setAttribute('role', 'status');
+    banner.setAttribute('aria-live', 'polite');
+    const message = document.createElement('span');
+    message.id = 'szSyncBannerMessage';
+    banner.appendChild(message);
+    const button = document.createElement('button');
+    button.id = 'szSyncBannerAction';
+    button.type = 'button';
+    banner.appendChild(button);
+    const target = document.querySelector('.app-content') || document.body;
+    target.insertBefore(banner, target.firstChild);
+    return banner;
+  }
+
+  function showSyncBanner({ kind, message, actionLabel, onAction } = {}) {
+    const banner = ensureSyncBanner();
+    const messageEl = document.getElementById('szSyncBannerMessage');
+    const button = document.getElementById('szSyncBannerAction');
+    if (message === undefined || message === '') {
+      if (syncBannerKind === kind) {
+        banner.style.display = 'none';
+        syncBannerKind = null;
+      }
+      return;
+    }
+    if (syncBannerKind && SYNC_PRIORITY[kind] <= SYNC_PRIORITY[syncBannerKind]) return;
+    messageEl.textContent = String(message);
+    if (actionLabel && onAction) {
+      button.textContent = actionLabel;
+      button.style.display = 'inline-block';
+      button.onclick = (event) => { event.preventDefault(); onAction(); };
+    } else {
+      button.style.display = 'none';
+      button.onclick = null;
+    }
+    banner.dataset.kind = kind;
+    syncBannerKind = kind;
+    banner.style.display = 'flex';
   }
 
   /* Build the order confirmation message for one buyer entry from the settings
@@ -592,6 +644,7 @@ const Sparkz = (() => {
     parcelBadge,
     fillSelect,
     showToast,
+    showSyncBanner,
     renderShell,
     renderConfirmation,
     formatDate: SparkzStore.formatDate,

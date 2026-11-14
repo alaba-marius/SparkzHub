@@ -7,7 +7,8 @@
  * edited in the sheet modal; locked sheets show a frozen snapshot.
  * Rates live on the sheet (sheet.rates, keyed by ISF type id), not in Settings.
  */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  await SparkzStore.ready;
   const { formatPeso, escapeHtml, showToast } = Sparkz;
   const ISF_STATUSES = SparkzStore.ISF_STATUSES;
   const LAST_SHEET_KEY = 'sparkz-hub:last-isf-sheet';

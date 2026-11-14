@@ -1,5 +1,6 @@
 /* Sparkz Hub — Masterlist page */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  await SparkzStore.ready;
   const { formatPeso, escapeHtml, paymentBadge, parcelBadge, fillSelect, showToast, renderConfirmation, ProductEditor, formatDate } = Sparkz;
 
   const el = {

@@ -212,17 +212,19 @@ async function handleStatePut(request, env, session) {
     state === null ||
     typeof state !== 'object' ||
     Array.isArray(state) ||
-    typeof state.version !== 'number'
+    state.settings === null ||
+    typeof state.settings !== 'object' ||
+    typeof state.settings.version !== 'number'
   ) {
     return json({ error: 'bad_request' }, 400);
   }
 
-  if (JSON.stringify(state).length > 1500000) {
+  const stateJson = JSON.stringify(state);
+  if (new TextEncoder().encode(stateJson).length > 1500000) {
     return json({ error: 'too_large' }, 413);
   }
 
   const now = new Date().toISOString();
-  const stateJson = JSON.stringify(state);
 
   let result;
   if (body.baseRevision === 0) {
