@@ -4,7 +4,7 @@
 const SparkzStore = (() => {
   const STORAGE_KEY = 'sparkz-hub:v1';
   const BACKUP_KEY = 'sparkz-hub:v1:pre-server-backup';
-  const STORE_VERSION = 10; // Parcel DoP, Discord post link, description and per-parcel fee stored on each batch
+  const STORE_VERSION = 11; // Member colour tags (settings.members)
 
   const PAYMENT_STATUSES = ['Pending', 'Paid', 'Cancelled'];
   const PARCEL_STATUSES = ['Secured', 'Arrived in KR', 'Arrived in CN', 'Arrived in JP', 'Arrived in PH'];
@@ -17,6 +17,35 @@ const SparkzStore = (() => {
     { id: 'album', label: 'Album', builtin: true },
     { id: 'standee', label: 'Standee', builtin: true },
     { id: 'wappen', label: 'Wappen', builtin: true },
+  ];
+
+  /* Default members whose names colour-tag masterlist items. Never overwritten
+     once the user has saved their own list. */
+  const DEFAULT_MEMBERS = [
+    { name: 'Yooyeon', color: '#EC118F', aliases: [] },
+    { name: 'Mayu', color: '#FFA089', aliases: [] },
+    { name: 'Xinyu', color: '#C80815', aliases: [] },
+    { name: 'Nakyoung', color: '#5F9EA0', aliases: [] },
+    { name: 'Sohyun', color: '#1034A6', aliases: [] },
+    { name: 'Dahyun', color: '#FBA0E3', aliases: [] },
+    { name: 'Nien', color: '#FFA343', aliases: [] },
+    { name: 'Seoyeon', color: '#1E90FF', aliases: [] },
+    { name: 'Jiyeon', color: '#FEAA61', aliases: [] },
+    { name: 'Kotone', color: '#FFDF00', aliases: [] },
+    { name: 'Chaeyeon', color: '#66CC33', aliases: [] },
+    { name: 'Yubin', color: '#FFE4E1', aliases: [] },
+    { name: 'Jiwoo', color: '#FAFA33', aliases: [] },
+    { name: 'Kaede', color: '#FFCC33', aliases: [] },
+    { name: 'Shion', color: '#FF428A', aliases: [] },
+    { name: 'Sullin', color: '#7BBA8D', aliases: [] },
+    { name: 'Lynn', color: '#AB62B4', aliases: [] },
+    { name: 'Hyerin', color: '#BF00FF', aliases: [] },
+    { name: 'Chaewon', color: '#C7A3DF', aliases: [] },
+    { name: 'Hayeon', color: '#52D9BB', aliases: [] },
+    { name: 'Soomin', color: '#EF98AA', aliases: [] },
+    { name: 'Yeonji', color: '#4169E1', aliases: [] },
+    { name: 'Joobin', color: '#B7F54A', aliases: [] },
+    { name: 'Seoah', color: '#CFF4FF', aliases: [] },
   ];
 
   /* Defaults for the settings keys. Old saved data gets these keys merged in on
@@ -93,6 +122,7 @@ Please send your proof of payment in your ticket. Thank you!`;
         paymentInstructions: '',
         confirmationTemplate: DEFAULT_TEMPLATE,
         isfTypes: [...DEFAULT_ISF_TYPES],
+        members: clone(DEFAULT_MEMBERS),
         autoBackup: false,
       },
       batches: [],
@@ -801,6 +831,94 @@ const getBuyerFee = (entry) => {
     return clone(state.settings.isfTypes || []);
   }
 
+  /* ---------- Members ---------- */
+
+  /* Normalise an item name or member name/alias the same way everyone:
+     lowercase, strip diacritics, collapse every non-alphanumeric run to a single
+     space, then trim. */
+  function normalizeMemberText(text) {
+    return String(text ?? '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  function escapeRegExp(value) {
+    return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  const MEMBER_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+  function validateMembers(list) {
+    if (!Array.isArray(list) || list.length > 100) return false;
+    const seen = new Set();
+    for (const m of list) {
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return false;
+      const name = String(m.name ?? '').trim();
+      if (!name || name.length > 40) return false;
+      if (!MEMBER_COLOR_RE.test(String(m.color))) return false;
+      const aliases = m.aliases;
+      if (!Array.isArray(aliases)) return false;
+      for (const a of aliases) {
+        if (typeof a !== 'string') return false;
+        const t = a.trim();
+        if (!t || t.length > 40) return false;
+      }
+      const key = name.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+    }
+    return true;
+  }
+
+  /* A copy of the configured member list. Missing on old data is seeded with the
+     default list by mergeSettingsDefaults on load — an existing list is never
+     touched. */
+  function getMembers() {
+    return clone(state.settings.members || []);
+  }
+
+  /* The default list, for Settings "Restore default list". */
+  function getDefaultMembers() {
+    return clone(DEFAULT_MEMBERS);
+  }
+
+  /* Replaces the member list once every entry validates. Returns false on
+     invalid input without touching state. */
+  function setMembers(list) {
+    if (!validateMembers(list)) return false;
+    state.settings.members = list.map((m) => ({
+      name: String(m.name).trim(),
+      color: String(m.color),
+      aliases: (m.aliases || []).map((a) => String(a).trim()),
+    }));
+    persist();
+    return true;
+  }
+
+  /* Returns the member whose name or any alias appears in the item name as a
+     whole word or whole phrase (start/end/space boundaries), accent-insensitive.
+     Only when exactly one distinct member matches — otherwise null. */
+  function memberForItem(itemName) {
+    const members = state.settings.members || [];
+    const target = normalizeMemberText(itemName);
+    if (!target) return null;
+    const matches = members.filter((member) => {
+      const candidates = [
+        normalizeMemberText(member.name),
+        ...(member.aliases || []).map(normalizeMemberText),
+      ].filter(Boolean);
+      return candidates.some((c) => {
+        const re = new RegExp(`(?:^| )${escapeRegExp(c)}(?:$| )`);
+        return re.test(target);
+      });
+    });
+    const unique = [...new Set(matches)];
+    return unique.length === 1 ? unique[0] : null;
+  }
+
   function addIsfType(label) {
     const name = String(label || '').trim();
     if (!name) return { ok: false, error: 'required' };
@@ -1253,6 +1371,10 @@ const getBuyerFee = (entry) => {
     getIsfTypes,
     addIsfType,
     deleteIsfType,
+    getMembers,
+    getDefaultMembers,
+    setMembers,
+    memberForItem,
     formatOrderCode,
     previewCode,
     createBatch,

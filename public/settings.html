@@ -32,6 +32,7 @@
               <ul class="nav flex-row flex-lg-column flex-nowrap overflow-auto">
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#account" aria-current="location"><i class="bi bi-person" aria-hidden="true"></i>Account & Profile</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#order-codes"><i class="bi bi-upc-scan" aria-hidden="true"></i>Order Codes</a></li>
+                <li class="nav-item"><a class="nav-link text-nowrap" href="#members"><i class="bi bi-people" aria-hidden="true"></i>Members</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#payments"><i class="bi bi-wallet2" aria-hidden="true"></i>Payment</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#template"><i class="bi bi-chat-square-text" aria-hidden="true"></i>Order Confirmation</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#data"><i class="bi bi-database" aria-hidden="true"></i>Data & Backup</a></li>
@@ -89,6 +90,28 @@
               <button type="button" class="btn btn-dashed" id="addPrefix"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add prefix</button>
               <div class="settings-footer">
                 <button type="button" class="btn btn-primary px-4" id="saveCodes">Save changes</button>
+              </div>
+            </section>
+
+            <!-- Members -->
+            <section class="card-soft settings-section" id="members" aria-labelledby="membersHeading">
+              <div class="settings-section-head">
+                <span class="settings-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
+                <div><h2 id="membersHeading">Members</h2><p>Members whose name appears in an item's name colour-tag that item on the Masterlist. Items matching no member, or more than one, show no tag.</p></div>
+              </div>
+              <div class="d-flex flex-column gap-2 mb-4" id="memberList"></div>
+              <p id="memberListEmpty" class="text-muted small mb-3 d-none">No members yet.</p>
+              <button type="button" class="btn btn-dashed w-100" id="addMember"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add member</button>
+              <div class="border-top border-bottom p-3 mb-3">
+                <label class="form-label d-block mb-2">Preview</label>
+                <div class="input-group mb-2">
+                  <input type="text" class="form-control" id="memberPreviewInput" placeholder='e.g. "Seoyeon Bytes Plushie"'>
+                </div>
+                <span id="memberPreviewPill" class="d-inline-block"></span>
+              </div>
+              <div class="settings-footer">
+                <button type="button" class="btn btn-light-soft px-3" id="restoreMembers">Restore default list</button>
+                <button type="button" class="btn btn-primary px-4" id="saveMembers">Save changes</button>
               </div>
             </section>
 

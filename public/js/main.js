@@ -34,6 +34,38 @@ const Sparkz = (() => {
   const parcelBadge = (status) =>
     `<span class="parcel-badge ${PARCEL_CLASS[status] || ''}"><i class="bi bi-geo-alt" aria-hidden="true"></i>${escapeHtml(status)}</span>`;
 
+  /* ---------- Member colour pills ---------- */
+
+  /* Relative luminance of an sRGB colour (0 = black, 1 = white), using the
+     straight channel weights. This puts Yubin and Seoah just over 0.85, as the
+     "very light colour" border threshold assumes. */
+  function memberLuminance(color) {
+    const m = /^#([0-9a-fA-F]{2})([0-9a-fA-F]{2})([0-9a-fA-F]{2})$/.exec(String(color));
+    if (!m) return 0;
+    const r = parseInt(m[1], 16) / 255;
+    const g = parseInt(m[2], 16) / 255;
+    const b = parseInt(m[3], 16) / 255;
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  /* #1b1b1b or #ffffff — whichever contrasts better with the pill background,
+     on the same luminance scale. */
+  function memberTextColor(color) {
+    const L = memberLuminance(color);
+    const darkContrast = (L + 0.05) / 0.1559; // vs #1b1b1b (luminance ≈ 0.1059)
+    const lightContrast = 1.05 / (L + 0.05); // vs #ffffff
+    return darkContrast >= lightContrast ? '#1b1b1b' : '#ffffff';
+  }
+
+  /* HTML for the member pill shown on a masterlist item name, and in the
+     Settings preview so both always match. */
+  function memberPillHtml(member, name) {
+    const color = escapeHtml(member.color);
+    const text = memberTextColor(member.color);
+    const border = memberLuminance(member.color) > 0.85 ? ' border:1px solid rgba(0,0,0,.15)' : '';
+    return `<span class="member-pill" style="background:${color};color:${text};border-radius:6px;padding:2px 10px;font-weight:600${border}">${escapeHtml(name)}</span>`;
+  }
+
   function fillSelect(select, options, { placeholder, selected } = {}) {
     const html = [];
     if (placeholder) html.push(`<option value="">${escapeHtml(placeholder)}</option>`);
@@ -674,5 +706,6 @@ const Sparkz = (() => {
     renderConfirmation,
     formatDate: SparkzStore.formatDate,
     ProductEditor,
+    memberPillHtml,
   };
 })();

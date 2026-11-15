@@ -1,8 +1,8 @@
 /* Sparkz Hub — Settings page. Every section loads from and saves to SparkzStore. */
 document.addEventListener('DOMContentLoaded', async () => {
   await SparkzStore.ready;
-  const { formatPeso, escapeHtml, showToast, renderConfirmation } = Sparkz;
-  const { DEFAULT_TEMPLATE, TEMPLATE_PLACEHOLDERS } = SparkzStore;
+  const { formatPeso, escapeHtml, showToast, renderConfirmation, memberPillHtml } = Sparkz;
+  const { DEFAULT_TEMPLATE, TEMPLATE_PLACEHOLDERS, getMembers, getDefaultMembers, setMembers, memberForItem } = SparkzStore;
   const settings = SparkzStore.getSettings();
 
   /* ---------- Section nav highlighting ---------- */
@@ -159,6 +159,98 @@ document.addEventListener('DOMContentLoaded', async () => {
     showToast('Order Code settings saved.');
   });
   renderPrefixes();
+
+  /* ---------- Members ---------- */
+  const memberList = document.getElementById('memberList');
+  let members = getMembers().map((m) => ({
+    name: m.name,
+    color: m.color,
+    aliases: [...(m.aliases || [])],
+  }));
+
+  function memberRow(m, i) {
+    return `
+      <div class="method-row" data-index="${i}">
+        <input type="color" data-field="color" value="${escapeHtml(m.color)}" class="member-swatch" aria-label="Member colour">
+        <div class="flex-grow-1 min-w-0 d-flex flex-column flex-md-row gap-2">
+          <div class="flex-md-fill"><label class="form-label visually-hidden">Name</label><input class="form-control form-control-sm" data-field="name" placeholder="Member name" value="${escapeHtml(m.name)}" maxlength="40"></div>
+          <div class="flex-md-fill"><label class="form-label visually-hidden">Alternate spellings</label><input class="form-control form-control-sm" data-field="aliases" placeholder="Other spellings, e.g. Seo Yeon" value="${escapeHtml((m.aliases || []).join(', '))}"></div>
+        </div>
+        <button type="button" class="btn btn-icon btn-icon-danger" data-remove aria-label="Remove member ${escapeHtml(m.name)}"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+      </div>`;
+  }
+
+  function renderMembers() {
+    document.getElementById('memberListEmpty').classList.toggle('d-none', members.length > 0);
+    memberList.innerHTML = members.map((m, i) => memberRow(m, i)).join('');
+  }
+  renderMembers();
+
+  memberList.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-field]');
+    if (!input) return;
+    const m = members[Number(input.closest('.method-row').dataset.index)];
+    if (input.dataset.field === 'color') { m.color = input.value; return; }
+    if (input.dataset.field === 'name') { m.name = input.value.trim(); return; }
+    m.aliases = input.value.split(',').map((a) => a.trim()).filter(Boolean);
+  });
+
+  memberList.addEventListener('click', (event) => {
+    const btn = event.target.closest('[data-remove]');
+    if (!btn) return;
+    const row = btn.closest('.method-row');
+    const target = members[Number(row.dataset.index)];
+    showConfirm({
+      title: `Remove ${escapeHtml(target.name)}?`,
+      body: 'Items matched to this member will no longer show a colour tag.',
+      label: 'Remove',
+      onConfirm: () => {
+        members.splice(Number(row.dataset.index), 1);
+        renderMembers();
+        showToast(`Removed ${escapeHtml(target.name)}.`, { variant: 'info' });
+      },
+    });
+  });
+
+  document.getElementById('addMember').addEventListener('click', () => {
+    members.push({ name: '', color: '#EC118F', aliases: [] });
+    renderMembers();
+    const row = memberList.lastElementChild;
+    row?.querySelector('input[data-field="name"]').focus();
+  });
+
+  document.getElementById('saveMembers').addEventListener('click', () => {
+    const list = members.map((m) => ({ name: m.name, color: m.color, aliases: m.aliases }));
+    if (!setMembers(list)) {
+      showToast('Could not save members: check names, colours and alternate spellings.', { variant: 'danger' });
+      return;
+    }
+    showToast('Members saved.');
+  });
+
+  document.getElementById('restoreMembers').addEventListener('click', () => {
+    showConfirm({
+      title: 'Restore default member list?',
+      body: 'This replaces your member list with the default member list.',
+      label: 'Restore defaults',
+      onConfirm: () => {
+        members = getDefaultMembers().map((m) => ({ name: m.name, color: m.color, aliases: [...(m.aliases || [])] }));
+        renderMembers();
+        setMembers(members);
+        showToast('Member list restored to default.');
+      },
+    });
+  });
+
+  /* Live preview: type an item name and see the resulting pill. */
+  const previewInput = document.getElementById('memberPreviewInput');
+  const previewPill = document.getElementById('memberPreviewPill');
+  function renderPreview() {
+    const member = memberForItem(previewInput.value);
+    previewPill.innerHTML = member ? memberPillHtml(member, previewInput.value) : '<span class="text-muted">No tag</span>';
+  }
+  previewInput.addEventListener('input', renderPreview);
+  renderPreview();
 
   /* ---------- Payment methods ---------- */
   const PALETTE = ['var(--sz-muted)'];

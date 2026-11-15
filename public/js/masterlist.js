@@ -1,7 +1,7 @@
 /* Sparkz Hub — Masterlist page */
 document.addEventListener('DOMContentLoaded', async () => {
   await SparkzStore.ready;
-  const { formatPeso, escapeHtml, paymentBadge, parcelBadge, fillSelect, showToast, renderConfirmation, ProductEditor, formatDate } = Sparkz;
+  const { formatPeso, escapeHtml, paymentBadge, parcelBadge, fillSelect, showToast, renderConfirmation, ProductEditor, formatDate, memberPillHtml } = Sparkz;
 
   const el = {
     paidAmount: document.getElementById('paidAmount'),
@@ -180,9 +180,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       const tag = i.isfType && i.isfType !== 'pc'
         ? `<span class="other-tag" title="${escapeHtml(type ? type.label : i.isfType)}">${escapeHtml(type ? type.label : i.isfType)}</span>`
         : '';
+      const member = SparkzStore.memberForItem(i.name);
+      const nameHtml = member ? memberPillHtml(member, i.name) : escapeHtml(i.name);
       return `
       <li>
-        <span class="p-name">${escapeHtml(i.name)}${i.description ? `<span class="p-desc">${escapeHtml(i.description)}</span>` : ''}${tag}</span>
+        <span class="p-name">${nameHtml}${i.description ? `<span class="p-desc">${escapeHtml(i.description)}</span>` : ''}${tag}</span>
         <span class="p-qty">× ${i.qty}</span>
         <span class="p-price">${formatPeso(i.qty * i.price)}</span>
       </li>`;
