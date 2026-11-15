@@ -1,8 +1,8 @@
 /* Sparkz Hub — Settings page. Every section loads from and saves to SparkzStore. */
 document.addEventListener('DOMContentLoaded', async () => {
   await SparkzStore.ready;
-  const { formatPeso, escapeHtml, showToast, renderConfirmation, memberPillHtml } = Sparkz;
-  const { DEFAULT_TEMPLATE, TEMPLATE_PLACEHOLDERS, getMembers, getDefaultMembers, setMembers, memberForItem } = SparkzStore;
+  const { formatPeso, escapeHtml, showToast, renderConfirmation, memberPillHtml, memberTextColor } = Sparkz;
+  const { DEFAULT_TEMPLATE, TEMPLATE_PLACEHOLDERS, getMembers, getDefaultMembers, setMembers, memberForItem, entryTotalWithFee } = SparkzStore;
   const settings = SparkzStore.getSettings();
 
   /* ---------- Section nav: show one section at a time ---------- */
@@ -562,19 +562,65 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('backupsModal').addEventListener('show.bs.modal', loadBackups);
   loadBackups();
 
-  document.getElementById('exportCsv').addEventListener('click', () => {
-    const rows = [['Order Code', 'Username', 'Item Name', 'Description', 'Quantity', 'Price', 'Subtotal', 'Payment Status', 'Parcel Status', 'Remarks']];
-    SparkzStore.getEntries().forEach((e) =>
-      e.items.forEach((i) => rows.push([e.orderCode, e.username, i.name, i.description, i.qty, i.price.toFixed(2), (i.qty * i.price).toFixed(2), e.paymentStatus, e.parcelStatus, e.remarks])),
-    );
-    const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `sparkz-masterlist-${new Date().toISOString().slice(0, 10)}.csv` });
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-    showToast('Masterlist exported as CSV.');
+  /* Lazy-load ExcelJS from the CDN on first export (not on page load).
+     Resolves to the ExcelJS global, or rejects when the script fails to load. */
+  let exceljsPromise = null;
+  const loadExceljs = () => {
+    if (exceljsPromise) return exceljsPromise;
+    exceljsPromise = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js';
+      script.onload = () => resolve(window.exceljs || window.ExcelJS);
+      script.onerror = () => {
+        exceljsPromise = null; // allow a retry when the connection recovers
+        reject(new Error('Couldn\'t load the Excel exporter.'));
+      };
+      document.head.appendChild(script);
+    });
+    return exceljsPromise;
+  };
+
+  const localTodayIso = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  document.getElementById('exportCsv').addEventListener('click', async () => {
+    const btn = document.getElementById('exportCsv');
+    if (!SparkzStore.getBatches().length) { showToast('Nothing to export yet.'); return; }
+    btn.disabled = true;
+    btn.textContent = 'Preparing…';
+    try {
+      const ExcelJS = await loadExceljs();
+      if (!ExcelJS) throw new Error('Couldn\'t load the Excel exporter.');
+      const workbook = SparkzMasterlistExport.buildWorkbook(ExcelJS, {
+        batches: SparkzStore.getBatches(),
+        entries: SparkzStore.getEntries(),
+        prefixes: SparkzStore.getPrefixes(),
+      }, {
+        entryTotalWithFee,
+        memberForItem,
+        memberTextColor,
+      });
+      const xlsxBuffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([xlsxBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement('a'), {
+        href: url,
+        download: `Masterlist_${localTodayIso().replace(/-/g, '_')}.xlsx`,
+      });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      showToast('Masterlist exported as Excel.');
+    } catch (error) {
+      console.error(error);
+      showToast("Couldn't build the Excel file: " + error.message, { variant: 'danger' });
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Export';
+    }
   });
 
   document.getElementById('exportBackup').addEventListener('click', () => {

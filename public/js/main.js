@@ -707,5 +707,6 @@ const Sparkz = (() => {
     formatDate: SparkzStore.formatDate,
     ProductEditor,
     memberPillHtml,
+    memberTextColor,
   };
 })();
