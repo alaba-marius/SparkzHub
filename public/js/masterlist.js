@@ -4,11 +4,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   const { formatPeso, escapeHtml, paymentBadge, parcelBadge, fillSelect, showToast, renderConfirmation, ProductEditor, formatDate } = Sparkz;
 
   const el = {
-    paidCount: document.getElementById('paidCount'),
-    unpaidCount: document.getElementById('unpaidCount'),
     paidAmount: document.getElementById('paidAmount'),
+    paidBuyers: document.getElementById('paidBuyers'),
     unpaidAmount: document.getElementById('unpaidAmount'),
-    summaryNote: document.getElementById('summaryNote'),
+    unpaidBuyers: document.getElementById('unpaidBuyers'),
+    readyCount: document.getElementById('readyCount'),
+    cardNextDop: document.getElementById('cardNextDop'),
+    nextDopValue: document.getElementById('nextDopValue'),
+    nextDopCaption: document.getElementById('nextDopCaption'),
     search: document.getElementById('searchInput'),
     batchFilter: document.getElementById('batchFilter'),
     paymentFilter: document.getElementById('paymentFilter'),
@@ -67,15 +70,103 @@ document.addEventListener('DOMContentLoaded', async () => {
   function renderSummary(entries) {
     const paid = entries.filter((e) => e.paymentStatus === 'Paid');
     const pending = entries.filter((e) => e.paymentStatus === 'Pending');
-    const cancelled = entries.filter((e) => e.paymentStatus === 'Cancelled').length;
     const sum = (list) => list.reduce((s, e) => s + SparkzStore.entryTotalWithFee(e), 0);
-    el.paidCount.textContent = paid.length;
-    el.unpaidCount.textContent = pending.length;
     el.paidAmount.textContent = formatPeso(sum(paid));
+    el.paidBuyers.textContent = `${paid.length} buyers paid`;
     el.unpaidAmount.textContent = formatPeso(sum(pending));
-    el.summaryNote.innerHTML = `<i class="bi bi-info-circle me-1" aria-hidden="true"></i>Counts are buyer entries, not products.${
-      cancelled ? ` ${cancelled} cancelled ${cancelled === 1 ? 'entry is' : 'entries are'} excluded.` : ''
-    }`;
+    el.unpaidBuyers.textContent = `${pending.length} buyers`;
+    renderReadyCard();
+    renderDopCard();
+  }
+
+  /* Cards 3 and 4 ignore filters: always computed from every parcel. */
+
+  function renderReadyCard() {
+    const unsheeted = new Set(SparkzStore.getUnsheetedParcels().map((b) => b.code));
+    const entries = SparkzStore.getEntries();
+    let ready = 0;
+    SparkzStore.getBatches().forEach((batch) => {
+      if (!unsheeted.has(batch.code)) return;
+      const batchEntries = entries.filter(
+        (e) => e.orderCode === batch.code && e.paymentStatus !== 'Cancelled',
+      );
+      if (batchEntries.length && batchEntries.every((e) => e.paymentStatus === 'Paid')) ready += 1;
+    });
+    el.readyCount.textContent = `${ready} ${ready === 1 ? 'parcel' : 'parcels'}`;
+  }
+
+  function localTodayIso() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  /* Whole calendar days between two YYYY-MM-DD dates, compared by local calendar day. */
+  function dayDiff(dopIso, todayIso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dopIso));
+    if (!m) return null;
+    const t = todayIso.split('-').map(Number);
+    const msPerDay = 864e5;
+    return Math.round(
+      (Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) - Date.UTC(t[0], t[1] - 1, t[2])) /
+        msPerDay,
+    );
+  }
+
+  function formatDopShort(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso));
+    if (!m) return '';
+    return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString(
+      'en-US',
+      { month: 'short', day: 'numeric' },
+    );
+  }
+
+  function renderDopCard() {
+    const today = localTodayIso();
+    let upcoming = null; // nearest deadline at or after today
+    let closestPast = null; // nearest deadline already behind today
+    SparkzStore.getBatches().forEach((batch) => {
+      const dop = batch.dop;
+      if (!dop) return;
+      const hasPending = SparkzStore.getEntries().some(
+        (e) => e.orderCode === batch.code && e.paymentStatus === 'Pending',
+      );
+      if (!hasPending) return;
+      const days = dayDiff(dop, today);
+      if (days === null) return;
+      const candidate = { code: batch.code, dop, days };
+      if (days >= 0) {
+        if (upcoming === null || days < upcoming.days) upcoming = candidate;
+      } else if (closestPast === null || days > closestPast.days) {
+        closestPast = candidate;
+      }
+    });
+    const best = upcoming || closestPast;
+    if (!best) {
+      el.nextDopValue.textContent = '—';
+      el.nextDopCaption.textContent = 'No deadline set';
+      el.cardNextDop.classList.remove('is-overdue');
+      el.nextDopValue.style.color = '';
+      return;
+    }
+    const label =
+      best.days < 0
+        ? `${Math.abs(best.days)} days ago`
+        : best.days === 0
+          ? 'today'
+          : best.days === 1
+            ? 'tomorrow'
+            : `${best.days} days left`;
+    el.nextDopCaption.textContent = `${escapeHtml(best.code)} · ${label}`;
+    if (best.days < 0) {
+      el.nextDopValue.textContent = 'Overdue';
+      el.nextDopValue.style.color = 'var(--sz-overdue)';
+      el.cardNextDop.classList.add('is-overdue');
+    } else {
+      el.nextDopValue.textContent = formatDopShort(best.dop);
+      el.nextDopValue.style.color = '';
+      el.cardNextDop.classList.remove('is-overdue');
+    }
   }
 
   function buyerRow(entry) {

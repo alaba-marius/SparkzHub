@@ -32,28 +32,43 @@
         </div>
 
         <section class="row g-3 mb-2" aria-label="Payment summary">
-          <div class="col-sm-6">
-            <div class="card-soft summary-card is-paid">
-              <span class="summary-icon" aria-hidden="true"><i class="bi bi-check2-circle"></i></span>
+          <div class="col-12 col-md-6 col-lg-3">
+            <div class="card-soft summary-card" style="--accent:#7DBF8E;">
               <div class="summary-body">
                 <p class="summary-label">Paid</p>
-                <p class="summary-value" id="paidCount">0</p>
-                <p class="summary-caption"><strong id="paidAmount">₱0.00</strong> collected</p>
+                <p class="summary-value" id="paidAmount">₱0.00</p>
+                <p class="summary-caption" id="paidBuyers">0 buyers paid</p>
               </div>
             </div>
           </div>
-          <div class="col-sm-6">
-            <div class="card-soft summary-card is-unpaid">
-              <span class="summary-icon" aria-hidden="true"><i class="bi bi-hourglass-split"></i></span>
+          <div class="col-12 col-md-6 col-lg-3">
+            <div class="card-soft summary-card" style="--accent:#FFC72C;">
               <div class="summary-body">
-                <p class="summary-label">Unpaid</p>
-                <p class="summary-value" id="unpaidCount">0</p>
-                <p class="summary-caption"><strong id="unpaidAmount">₱0.00</strong> outstanding</p>
+                <p class="summary-label">Still unpaid</p>
+                <p class="summary-value" id="unpaidAmount">₱0.00</p>
+                <p class="summary-caption" id="unpaidBuyers">0 buyers</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-12 col-md-6 col-lg-3">
+            <div class="card-soft summary-card" style="--accent:#8DDAFF;">
+              <div class="summary-body">
+                <p class="summary-label">Ready to ship</p>
+                <p class="summary-value" id="readyCount">0 parcels</p>
+                <p class="summary-caption">fully paid, waiting for ISF</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-12 col-md-6 col-lg-3">
+            <div class="card-soft summary-card" id="cardNextDop" style="--accent:#FF428A;">
+              <div class="summary-body">
+                <p class="summary-label">Next DoP</p>
+                <p class="summary-value" id="nextDopValue">—</p>
+                <p class="summary-caption" id="nextDopCaption">No deadline set</p>
               </div>
             </div>
           </div>
         </section>
-        <p class="small text-muted mb-4" id="summaryNote"></p>
 
         <section class="card-soft filter-bar mb-4" aria-label="Search and filters">
           <div class="row g-2 align-items-center">

@@ -45,7 +45,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const entries = SparkzStore.getEntries().filter((e) => e.orderCode === code);
 
     document.getElementById('currentCode').textContent = code || '—';
-    document.getElementById('noteCode').textContent = code || '—';
     document.getElementById('currentCodeMeta').textContent = hasParcel
       ? `${entries.length} buyer ${entries.length === 1 ? 'entry' : 'entries'} so far`
       : 'Create your first parcel to start saving orders.';
@@ -91,7 +90,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       control.disabled = !hasParcel;
     });
     if (noParcelState) noParcelState.classList.toggle('d-none', hasParcel);
-    document.querySelector('.batch-banner-note')?.classList.toggle('d-none', !hasParcel);
   }
 
   function resetForm() {

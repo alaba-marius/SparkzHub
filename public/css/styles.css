@@ -561,6 +561,13 @@ body {
   height: 100%;
   position: relative;
   overflow: hidden;
+  border-top: 4px solid var(--accent);
+}
+.summary-card.is-overdue {
+  --accent: var(--sz-overdue);
+}
+.summary-card.is-overdue .summary-value {
+  color: var(--sz-overdue);
 }
 .summary-card.is-paid {
   --accent: var(--sz-paid);
@@ -593,6 +600,7 @@ body {
   font-weight: 600;
   color: var(--sz-muted);
   margin: 0;
+  text-transform: uppercase;
 }
 .summary-value {
   font-size: 2rem;

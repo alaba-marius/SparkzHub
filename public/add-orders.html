@@ -85,7 +85,7 @@
                   <input type="number" class="form-control" id="parcelFee" step="0.01" min="0" placeholder="No fee">
                   <div class="invalid-feedback">Enter a valid fee (zero or more).</div>
                 </div>
-                <p class="form-text">Charged once to every username in this Order Code. Leave blank for none.</p>
+                <p class="form-text">Charged once to each username. Leave blank for none.</p>
               </div>
               <div class="oc-desc mt-3">
                 <label for="parcelDescription" class="d-flex align-items-center gap-2">
@@ -94,10 +94,6 @@
                 </label>
                 <textarea class="form-control" id="parcelDescription" rows="3" placeholder="Add a description for this entire parcel code…" maxlength="1000" aria-describedby="descCounter"></textarea>
                 <p class="desc-counter" id="descCounter">0 / 1000</p>
-              </div>
-              <div class="batch-banner-note">
-                <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
-                <span>Every buyer saved here is added to parcel <strong id="noteCode">—</strong>. Adding more buyers or items keeps the same code — only <strong>Add New Order Code</strong> starts a new parcel. Switch parcels to add a pahabol order to an older batch.</span>
               </div>
             </section>
 
@@ -188,15 +184,6 @@
                   <span class="small text-muted">Parcel total <span class="d-block" style="font-size:.72rem">excl. cancelled</span></span>
                   <strong id="parcelTotal">₱0.00</strong>
                 </div>
-              </section>
-              <section class="card-soft side-card" aria-labelledby="rulesHeading">
-                <h2 class="card-title-sm mb-3" id="rulesHeading">How parcels work</h2>
-                <ul class="rule-list">
-                  <li><i class="bi bi-box-seam" aria-hidden="true"></i><span>One Order Code is one parcel.</span></li>
-                  <li><i class="bi bi-people" aria-hidden="true"></i><span>A parcel can hold many buyers.</span></li>
-                  <li><i class="bi bi-bag" aria-hidden="true"></i><span>A buyer entry can hold many products.</span></li>
-                  <li><i class="bi bi-credit-card" aria-hidden="true"></i><span>Payment, parcel status and remarks apply to the whole entry.</span></li>
-                </ul>
               </section>
             </div>
           </aside>
