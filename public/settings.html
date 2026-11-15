@@ -30,7 +30,7 @@
           <div class="col-lg-3">
             <nav class="card-soft settings-nav" id="settingsNav" aria-label="Settings sections">
               <ul class="nav flex-row flex-lg-column flex-nowrap overflow-auto">
-                <li class="nav-item"><a class="nav-link text-nowrap" href="#account" aria-current="location"><i class="bi bi-person" aria-hidden="true"></i>Account & Profile</a></li>
+                <li class="nav-item"><a class="nav-link text-nowrap" href="#account" aria-current="page"><i class="bi bi-person" aria-hidden="true"></i>Account & Profile</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#order-codes"><i class="bi bi-upc-scan" aria-hidden="true"></i>Order Codes</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#members"><i class="bi bi-people" aria-hidden="true"></i>Members</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#payments"><i class="bi bi-wallet2" aria-hidden="true"></i>Payment</a></li>
@@ -72,7 +72,7 @@
             </section>
 
             <!-- Order codes -->
-            <section class="card-soft settings-section" id="order-codes" aria-labelledby="codesHeading">
+            <section class="card-soft settings-section" id="order-codes" aria-labelledby="codesHeading" hidden>
               <div class="settings-section-head">
                 <span class="settings-icon" aria-hidden="true"><i class="bi bi-upc-scan"></i></span>
                 <div><h2 id="codesHeading">Order Code Settings</h2><p>Prefixes and numbering used when you click “Add New Order Code”. Existing codes never change.</p></div>
@@ -94,7 +94,7 @@
             </section>
 
             <!-- Members -->
-            <section class="card-soft settings-section" id="members" aria-labelledby="membersHeading">
+            <section class="card-soft settings-section" id="members" aria-labelledby="membersHeading" hidden>
               <div class="settings-section-head">
                 <span class="settings-icon" aria-hidden="true"><i class="bi bi-people"></i></span>
                 <div><h2 id="membersHeading">Members</h2><p>Members whose name appears in an item's name colour-tag that item on the Masterlist. Items matching no member, or more than one, show no tag.</p></div>
@@ -116,7 +116,7 @@
             </section>
 
             <!-- Payments -->
-            <section class="card-soft settings-section" id="payments" aria-labelledby="paymentsHeading">
+            <section class="card-soft settings-section" id="payments" aria-labelledby="paymentsHeading" hidden>
               <div class="settings-section-head">
                 <span class="settings-icon" aria-hidden="true"><i class="bi bi-wallet2"></i></span>
                 <div><h2 id="paymentsHeading">Payment Settings</h2><p>Methods and details shown to buyers in Order Confirmations.</p></div>
@@ -133,7 +133,7 @@
             </section>
 
             <!-- Template -->
-            <section class="card-soft settings-section" id="template" aria-labelledby="templateHeading">
+            <section class="card-soft settings-section" id="template" aria-labelledby="templateHeading" hidden>
               <div class="settings-section-head">
                 <span class="settings-icon" aria-hidden="true"><i class="bi bi-chat-square-text"></i></span>
                 <div><h2 id="templateHeading">Order Confirmation Template</h2><p>The message buyers will receive. Click a placeholder to insert it.</p></div>
@@ -159,7 +159,7 @@
             </section>
 
             <!-- Data -->
-            <section class="card-soft settings-section" id="data" aria-labelledby="dataHeading">
+            <section class="card-soft settings-section" id="data" aria-labelledby="dataHeading" hidden>
               <div class="settings-section-head">
                 <span class="settings-icon" aria-hidden="true"><i class="bi bi-database"></i></span>
                 <div><h2 id="dataHeading">Data & Backup</h2><p>Export your Masterlist and manage backups.</p></div>

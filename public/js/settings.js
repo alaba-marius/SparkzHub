@@ -5,19 +5,46 @@ document.addEventListener('DOMContentLoaded', async () => {
   const { DEFAULT_TEMPLATE, TEMPLATE_PLACEHOLDERS, getMembers, getDefaultMembers, setMembers, memberForItem } = SparkzStore;
   const settings = SparkzStore.getSettings();
 
-  /* ---------- Section nav highlighting ---------- */
+  /* ---------- Section nav: show one section at a time ---------- */
   const navLinks = [...document.querySelectorAll('#settingsNav .nav-link')];
-  const setActive = (id) => navLinks.forEach((a) => {
-    const active = a.getAttribute('href') === `#${id}`;
-    a.classList.toggle('active', active);
-    if (active) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+  const sections = [...document.querySelectorAll('.settings-section')];
+  const sectionById = new Map(sections.map((section) => [section.id, section]));
+  const firstId = sections[0]?.id;
+
+  function sectionIdFromHash() {
+    const id = (location.hash || '').slice(1);
+    return sectionById.has(id) ? id : firstId;
+  }
+
+  function showSection(id) {
+    const section = sectionById.get(id);
+    if (!section) return;
+    sections.forEach((s) => (s.hidden = s.id !== section.id));
+    navLinks.forEach((a) => {
+      const active = a.getAttribute('href') === `#${section.id}`;
+      a.classList.toggle('active', active);
+      if (active) {
+        a.setAttribute('aria-current', 'page');
+        // Keep the active link visible when the menu is a horizontal phone strip.
+        a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      } else {
+        a.removeAttribute('aria-current');
+      }
+    });
+    section.scrollIntoView({ block: 'start' });
+  }
+
+  navLinks.forEach((a) => {
+    a.addEventListener('click', (event) => {
+      event.preventDefault();
+      const href = a.getAttribute('href');
+      if (location.hash === href) showSection(href.slice(1));
+      else location.hash = href; // hashchange drives showSection; back/forward keep working
+    });
   });
-  const observer = new IntersectionObserver((records) => {
-    const visible = records.filter((r) => r.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-    if (visible) setActive(visible.target.id);
-  }, { rootMargin: '-10% 0px -60% 0px' });
-  navLinks.map((a) => document.querySelector(a.getAttribute('href'))).forEach((s) => s && observer.observe(s));
-  setActive((window.location.hash || '#account').slice(1));
+
+  window.addEventListener('hashchange', () => showSection(sectionIdFromHash()));
+  showSection(sectionIdFromHash());
 
   /* ---------- Generic confirm modal ---------- */
   function showConfirm({ title, body, label = 'Continue', onConfirm }) {
