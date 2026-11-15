@@ -85,7 +85,7 @@ const Sparkz = (() => {
 
     const brand = `
       <a class="brand" href="index.html">
-        <span class="brand-mark" aria-hidden="true"><i class="bi bi-stars"></i></span>
+        <span class="brand-mark" aria-hidden="true"><img src="/img/sparkz-logo.png" alt="" width="40" height="40"></span>
         <span class="brand-text">
           <span class="brand-name">Sparkz Hub</span>
           <span class="brand-sub">Group order manager</span>

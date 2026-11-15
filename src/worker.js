@@ -21,6 +21,7 @@ export default {
     if (
       lower.startsWith('/css/') ||
       lower.startsWith('/js/') ||
+      lower.startsWith('/img/') ||
       lower === '/favicon.ico' ||
       lower.startsWith('/favicon.')
     ) {
