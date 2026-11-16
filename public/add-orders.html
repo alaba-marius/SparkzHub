@@ -36,7 +36,7 @@
                 <i class="bi bi-box-seam" aria-hidden="true"></i>
                 New parcel <strong id="newBatchBannerCode"></strong> created. Buyers you save now go into this parcel.
               </div>
-              <div class="oc-row">
+              <div class="oc-header">
                 <div class="oc-heading">
                   <span class="batch-banner-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
                   <div>
@@ -45,57 +45,60 @@
                     <p class="small text-muted mb-0" id="currentCodeMeta"></p>
                   </div>
                 </div>
-                <div class="oc-controls">
-                  <div class="oc-field oc-field-parcel">
-                    <label for="batchSelect">Switch parcel</label>
-                    <select id="batchSelect" class="form-select"></select>
-                  </div>
-                  <div class="oc-field oc-field-prefix">
-                    <label for="newBatchPrefix">Prefix</label>
-                    <select id="newBatchPrefix" class="form-select"></select>
-                  </div>
-                  <button type="button" class="btn btn-primary oc-btn" id="newBatchBtn">
-                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add New Order Code
-                  </button>
-                  <p class="oc-hint" id="nextCodePreview">Next code will be <span class="oc-hint-code" id="nextCodeText">—</span></p>
-                </div>
+                <button type="button" class="btn btn-outline-danger oc-btn" id="deleteParcelBtn" aria-label="Delete Order Code" title="Delete Order Code">
+                  <i class="bi bi-trash3 me-1" aria-hidden="true"></i>Delete order code
+                </button>
               </div>
-              <div class="oc-dop">
+
+              <div class="oc-divider" aria-hidden="true"></div>
+
+              <p class="eyebrow mb-1">PARCEL</p>
+              <div class="oc-parcel-row">
+                <div class="oc-field oc-field-parcel">
+                  <label for="batchSelect">Switch parcel</label>
+                  <select id="batchSelect" class="form-select"></select>
+                </div>
+                <div class="oc-field oc-field-prefix">
+                  <label for="newBatchPrefix">New code prefix</label>
+                  <select id="newBatchPrefix" class="form-select"></select>
+                </div>
+                <button type="button" class="btn btn-primary oc-btn" id="newBatchBtn">
+                  <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add New Order Code
+                </button>
+              </div>
+              <p class="oc-hint" id="nextCodePreview">Next code will be <span class="oc-hint-code" id="nextCodeText">—</span></p>
+
+              <div class="oc-divider" aria-hidden="true"></div>
+
+              <p class="eyebrow mb-1">PARCEL DETAILS</p>
+              <div class="oc-details-grid">
                 <div class="oc-field">
                   <label for="parcelDop">DoP <span class="text-muted fw-normal">(payment deadline)</span></label>
                   <input type="date" class="form-control" id="parcelDop">
-                </div>
-                <div class="oc-field oc-field-link">
-                  <label for="parcelLink">Discord post link <span class="text-muted fw-normal">(product post)</span></label>
-                  <input type="url" class="form-control" id="parcelLink" placeholder="https://discord.com/channels/…" autocomplete="off">
-                  <div class="invalid-feedback">Paste a Discord message link (https://discord.com/channels/…).</div>
+                  <p class="oc-hint" id="parcelDopHint"></p>
                 </div>
                 <div class="oc-field oc-field-parcel-status">
-                  <label for="parcelStatusSelect">Parcel status <span class="text-muted fw-normal">(applies to every buyer in this parcel)</span></label>
+                  <label for="parcelStatusSelect">Parcel status</label>
                   <select class="form-select" id="parcelStatusSelect"></select>
+                  <p class="oc-hint" id="parcelStatusHint">Applies to every buyer</p>
                 </div>
-                <button type="button" class="btn btn-icon btn-outline-danger" id="deleteParcelBtn" aria-label="Delete Order Code" title="Delete Order Code">
-                  <i class="bi bi-trash3" aria-hidden="true"></i>
-                </button>
-                <p class="oc-hint" id="parcelDopHint"></p>
-              </div>
-              <div class="oc-fee oc-desc">
-                <label for="parcelFee" class="d-flex align-items-center gap-2">
-                  <i class="bi bi-cash-coin" aria-hidden="true"></i>
-                  Fee <span class="text-muted fw-normal">(per Order Code, optional)</span>
-                </label>
-                <div class="input-group" style="max-width: 220px;">
-                  <span class="input-group-text">₱</span>
-                  <input type="number" class="form-control" id="parcelFee" step="0.01" min="0" placeholder="No fee">
-                  <div class="invalid-feedback">Enter a valid fee (zero or more).</div>
+                <div class="oc-field oc-field-fee">
+                  <label for="parcelFee">Fee <span class="text-muted fw-normal">(optional)</span></label>
+                  <div class="input-group">
+                    <span class="input-group-text">₱</span>
+                    <input type="number" class="form-control" id="parcelFee" step="0.01" min="0" placeholder="No fee">
+                    <div class="invalid-feedback">Enter a valid fee (zero or more).</div>
+                  </div>
+                  <p class="oc-hint" id="parcelFeeHint">Charged once per username</p>
                 </div>
-                <p class="form-text">Charged once to each username. Leave blank for none.</p>
               </div>
-              <div class="oc-desc mt-3">
-                <label for="parcelDescription" class="d-flex align-items-center gap-2">
-                  <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
-                  Description <span class="text-muted fw-normal">(Optional)</span>
-                </label>
+              <div class="oc-field oc-field-link">
+                <label for="parcelLink">Discord post link <span class="text-muted fw-normal">(product post)</span></label>
+                <input type="url" class="form-control" id="parcelLink" placeholder="https://discord.com/channels/…" autocomplete="off">
+                <div class="invalid-feedback">Paste a Discord message link (https://discord.com/channels/…).</div>
+              </div>
+              <div class="oc-field oc-field-description">
+                <label for="parcelDescription">Description <span class="text-muted fw-normal">(Optional)</span></label>
                 <textarea class="form-control" id="parcelDescription" rows="3" placeholder="Add a description for this entire parcel code…" maxlength="1000" aria-describedby="descCounter"></textarea>
                 <p class="desc-counter" id="descCounter">0 / 1000</p>
               </div>

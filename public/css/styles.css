@@ -510,11 +510,12 @@ body {
 
 /* ---------- Page header ---------- */
 .eyebrow {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   color: var(--sz-muted);
-  margin-bottom: 0.5rem;
-  letter-spacing: 0.01em;
+  margin: 0 0 0.5rem;
 }
 .page-title {
   font-size: 2rem;
@@ -1171,6 +1172,7 @@ nav[aria-label="Breadcrumb"] a:hover {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+  margin-bottom: 0.75rem;
   padding: 0.75rem 1rem;
   border-radius: 10px;
   background: var(--sz-raised);
@@ -1188,33 +1190,107 @@ nav[aria-label="Breadcrumb"] a:hover {
 }
 
 /* ---------- Current order code controls (Add Orders) ---------- */
-.oc-row {
+.oc-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1.5rem;
+  gap: 1rem;
 }
-.oc-heading {
+.oc-header .oc-heading {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  min-width: 0;
-  flex: 0 0 auto;
-}
-.oc-heading > div {
-  min-width: 0;
-}
-.oc-heading .eyebrow {
-  white-space: nowrap;
-}
-.oc-controls {
-  display: grid;
-  grid-template-columns: minmax(9rem, 13rem) 7rem auto;
-  column-gap: 0.75rem;
-  row-gap: 0.5rem;
-  align-items: end;
   flex: 1 1 auto;
   min-width: 0;
+}
+.oc-header .oc-heading .eyebrow {
+  white-space: normal;
+}
+.oc-header #deleteParcelBtn {
+  flex-shrink: 0;
+  height: 2.75rem;
+}
+.oc-divider {
+  height: 1px;
+  border: 0;
+  background: var(--sz-border);
+  margin: 1.25rem 0;
+}
+.oc-parcel-row {
+  display: flex;
+  align-items: end;
+  gap: 0.75rem;
+}
+.oc-parcel-row .oc-field-parcel {
+  flex: 1;
+  min-width: 0;
+}
+.oc-parcel-row .oc-field-prefix {
+  width: 150px;
+  flex-shrink: 0;
+}
+.oc-parcel-row .form-select,
+.oc-parcel-row .form-control {
+  height: 2.75rem;
+}
+#nextCodePreview {
+  margin: 0.25rem 0 0;
+  text-align: right;
+}
+.oc-details-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem 1rem;
+}
+.oc-details-grid .form-select {
+  height: 2.75rem;
+  width: 100%;
+  min-width: 0;
+}
+.oc-details-grid .input-group { flex-wrap: nowrap; }
+.oc-details-grid .input-group > .form-control { width: 1%; flex: 1 1 auto; min-width: 0; }
+.oc-details-grid .input-group > .input-group-text { height: 2.75rem; }
+.oc-field-fee .input-group {
+  width: 100%;
+}
+.oc-field-link,
+.oc-field-description {
+  margin-top: 1rem;
+}
+.oc-hint:empty {
+  display: none;
+}
+@media (max-width: 575.98px) {
+  .oc-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .oc-header #deleteParcelBtn {
+    align-self: flex-start;
+    width: auto;
+  }
+}
+@media (max-width: 767.98px) {
+  .oc-parcel-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .oc-parcel-row .oc-field-parcel,
+  .oc-parcel-row .oc-field-prefix,
+  .oc-parcel-row #newBatchBtn {
+    width: 100%;
+  }
+  .oc-parcel-row .oc-field-prefix {
+    width: 100%;
+  }
+  #nextCodePreview {
+    text-align: left;
+  }
+  .oc-details-grid {
+    grid-template-columns: 1fr;
+    gap: 0.75rem 0;
+  }
 }
 .oc-field {
   display: flex;
@@ -1229,11 +1305,8 @@ nav[aria-label="Breadcrumb"] a:hover {
   margin: 0;
   color: var(--sz-ink);
 }
-.oc-controls .form-select,
 .oc-btn {
   height: 2.75rem;
-}
-.oc-btn {
   padding: 0 1.25rem;
   display: inline-flex;
   align-items: center;
@@ -1242,93 +1315,14 @@ nav[aria-label="Breadcrumb"] a:hover {
   white-space: nowrap;
 }
 .oc-hint {
-  grid-column: 2 / -1;
   margin: 0;
   font-size: 0.75rem;
   line-height: 1.3;
   color: var(--sz-muted);
-  white-space: nowrap;
 }
 .oc-hint-code {
   font-weight: 600;
   color: var(--sz-ink);
-}
-.oc-dop {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.5rem 0.75rem;
-  margin-top: 1rem;
-}
-.oc-dop .form-control {
-  height: 2.75rem;
-  width: 14rem;
-  max-width: 100%;
-}
-.oc-dop .oc-field-link {
-  flex: 1 1 24rem;
-  min-width: 0;
-}
-.oc-dop .oc-field-link .form-control {
-  width: 100%;
-}
-.oc-dop .oc-hint {
-  flex: 0 0 100%;
-  white-space: normal;
-  margin: 0;
-}
-@media (max-width: 575.98px) {
-  .oc-dop .form-control {
-    width: 100%;
-  }
-}
-@container (max-width: 62rem) {
-  .oc-row {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 1rem;
-  }
-  .oc-controls {
-    grid-template-columns: minmax(9rem, 1fr) 8rem auto;
-  }
-}
-@media (max-width: 575.98px) {
-  .oc-controls {
-    grid-template-columns: 1fr;
-    row-gap: 0.75rem;
-  }
-  .oc-controls .oc-btn {
-    width: 100%;
-  }
-  .oc-hint {
-    grid-column: 1;
-  }
-}
-
-/* Add Orders parcel status select: compact, like the DoP field next to it. */
-.oc-dop .oc-field-parcel-status .form-select {
-  width: 17rem;
-  max-width: 100%;
-}
-
-/* ---------- Parcel description (Add Orders) ---------- */
-.oc-desc {
-  margin-top: 1rem;
-}
-.oc-desc > label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.2;
-  margin: 0 0 0.5rem;
-  color: var(--sz-ink);
-}
-.oc-desc > label i {
-  color: var(--sz-muted);
-  font-size: 1.1rem;
-  margin-top: 1px;
 }
 .desc-counter {
   text-align: right;

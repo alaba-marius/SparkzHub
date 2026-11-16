@@ -11,7 +11,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const batchSelect = document.getElementById('batchSelect');
   const parcelDop = document.getElementById('parcelDop');
   const parcelLink = document.getElementById('parcelLink');
-  const parcelDopHint = document.getElementById('parcelDopHint');
   const parcelDescription = document.getElementById('parcelDescription');
   const parcelFee = document.getElementById('parcelFee');
   const deleteParcelBtn = document.getElementById('deleteParcelBtn');
@@ -65,10 +64,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     parcelFee.value = fee > 0 ? fee.toFixed(2) : '';
     deleteParcelBtn.disabled = !hasParcel;
     descCounter.textContent = `${description.length} / 1000`;
-    parcelDopHint.textContent = hasParcel
-      ? `Applies to every buyer in ${escapeHtml(code)}. Both are used in Copy OC.`
-      : '';
-
     parcelStatusSelect.disabled = !hasParcel;
     parcelStatusSelect.value = batch ? batch.parcelStatus || 'Secured' : 'Secured';
 
