@@ -58,7 +58,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const q = el.search.value.trim().toLowerCase().replace(/^@/, '');
     if (el.batchFilter.value && groupOfCode(entry.orderCode) !== el.batchFilter.value) return false;
     if (el.paymentFilter.value && entry.paymentStatus !== el.paymentFilter.value) return false;
-    if (el.parcelFilter.value && entry.parcelStatus !== el.parcelFilter.value) return false;
+    if (el.parcelFilter.value && SparkzStore.getParcelStatus(entry) !== el.parcelFilter.value) return false;
     if (!q) return true;
     return (
       entry.username.toLowerCase().includes(q) ||
@@ -203,7 +203,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           ${entry.remarks ? `<p class="remarks-note"><i class="bi bi-chat-left-text" aria-hidden="true"></i><span>${escapeHtml(entry.remarks)}</span></p>` : ''}
         </div>
         <div class="cell-payment"><span class="visually-hidden">Payment status: </span>${paymentBadge(entry.paymentStatus)}</div>
-        <div class="cell-parcel"><span class="visually-hidden">Parcel status: </span>${parcelBadge(entry.parcelStatus)}</div>
+        <div class="cell-parcel"><span class="visually-hidden">Parcel status: </span>${parcelBadge(SparkzStore.getParcelStatus(entry))}</div>
         <div class="cell-total"><span class="cell-label">Total</span><span class="buyer-total-value">${formatPeso(total)}</span>${entryFee > 0 ? `<div class="fee-note text-muted small">incl. ${formatPeso(entryFee)} fee</div>` : ''}</div>
         <div class="cell-actions dropdown">
           <button class="btn btn-icon" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="Actions for @${name}">
@@ -233,6 +233,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const dop = batch ? batch.dop : '';
     const postLink = batch ? batch.postLink : '';
     const description = batch ? batch.description || '' : '';
+    const parcelStatus = batch ? batch.parcelStatus : 'Secured';
     const todayIso = new Date().toISOString().slice(0, 10);
     const overdue = Boolean(dop && dop < todayIso && allInBatch.some((e) => e.paymentStatus === 'Pending'));
     const postLinkLink = postLink && DISCORD_LINK.test(postLink)
@@ -266,6 +267,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             <span class="mini-stat"><span class="mini-stat-label">Pending</span><span class="mini-stat-value is-pending">${pending}</span></span>
             <span class="mini-stat"><span class="mini-stat-label">Parcel total</span><span class="mini-stat-value">${formatPeso(total)}</span></span>
           </div>
+          <select class="form-select form-select-sm flex-shrink-0" style="width: 170px" data-action="set-parcel-status" data-code="${escapeHtml(code)}" aria-label="Parcel status for ${escapeHtml(code)}">
+            ${SparkzStore.PARCEL_STATUSES.map((s) => `<option value="${escapeHtml(s)}"${s === parcelStatus ? ' selected' : ''}>${escapeHtml(s)}</option>`).join('')}
+          </select>
           <a class="btn btn-sm btn-soft flex-shrink-0" href="add-orders.html?batch=${encodeURIComponent(code)}" title="Add a buyer (pahabol) to ${escapeHtml(code)}">
             <i class="bi bi-person-plus" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Add buyer</span>
           </a>
@@ -325,6 +329,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (e.target.dataset.code) collapsed.delete(e.target.dataset.code);
   });
 
+  /* Parcel status is per Order Code: changing it on a card updates every buyer
+     of that parcel. Click/keydown on the select must not toggle the card. */
+  el.list.addEventListener('change', (event) => {
+    const select = event.target.closest('select[data-action="set-parcel-status"]');
+    if (!select) return;
+    const code = select.dataset.code;
+    if (!SparkzStore.setBatchParcelStatus(code, select.value)) return;
+    render();
+    showToast(`${escapeHtml(code)} marked ${escapeHtml(select.value)}.`);
+  });
+  el.list.addEventListener('click', (event) => {
+    if (event.target.closest('select[data-action="set-parcel-status"]')) event.stopPropagation();
+  });
+  el.list.addEventListener('keydown', (event) => {
+    if (event.target.closest('select[data-action="set-parcel-status"]')) event.stopPropagation();
+  });
+
   function setAll(open) {
     SparkzStore.getBatches().forEach((b) => (open ? collapsed.delete(b.code) : collapsed.add(b.code)));
     el.list.querySelectorAll('.collapse').forEach((c) => bootstrap.Collapse.getOrCreateInstance(c, { toggle: false })[open ? 'show' : 'hide']());
@@ -363,7 +384,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     },
   });
   fillSelect(document.getElementById('editPayment'), SparkzStore.PAYMENT_STATUSES);
-  fillSelect(document.getElementById('editParcel'), SparkzStore.PARCEL_STATUSES);
   document.getElementById('editAddItem').addEventListener('click', () => editor.add());
 
   let editingId = null;
@@ -375,7 +395,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('editOrderCode').textContent = entry.orderCode;
     document.getElementById('editUsername').value = entry.username;
     document.getElementById('editPayment').value = entry.paymentStatus;
-    document.getElementById('editParcel').value = entry.parcelStatus;
     document.getElementById('editRemarks').value = entry.remarks || '';
     editor.setItems(entry.items);
 
@@ -399,7 +418,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       username,
       items: editor.getItems(),
       paymentStatus: document.getElementById('editPayment').value,
-      parcelStatus: document.getElementById('editParcel').value,
       remarks: document.getElementById('editRemarks').value.trim(),
     });
     const id = editingId;

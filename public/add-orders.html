@@ -70,6 +70,10 @@
                   <input type="url" class="form-control" id="parcelLink" placeholder="https://discord.com/channels/…" autocomplete="off">
                   <div class="invalid-feedback">Paste a Discord message link (https://discord.com/channels/…).</div>
                 </div>
+                <div class="oc-field oc-field-parcel-status">
+                  <label for="parcelStatusSelect">Parcel status <span class="text-muted fw-normal">(applies to every buyer in this parcel)</span></label>
+                  <select class="form-select" id="parcelStatusSelect"></select>
+                </div>
                 <button type="button" class="btn btn-icon btn-outline-danger" id="deleteParcelBtn" aria-label="Delete Order Code" title="Delete Order Code">
                   <i class="bi bi-trash3" aria-hidden="true"></i>
                 </button>
@@ -147,10 +151,6 @@
                   <div class="col-sm-6">
                     <label class="form-label" for="paymentStatus">Payment Status</label>
                     <select class="form-select" id="paymentStatus"></select>
-                  </div>
-                  <div class="col-sm-6">
-                    <label class="form-label" for="parcelStatus">Parcel Status</label>
-                    <select class="form-select" id="parcelStatus"></select>
                   </div>
                   <div class="col-12">
                     <label class="form-label" for="remarks">Remarks <span class="text-muted fw-normal">(optional)</span></label>

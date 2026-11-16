@@ -247,7 +247,10 @@ const SparkzMasterlistExport = (() => {
           style: { ...baseStyle(), numFmt: '[$₱]#,##0.00' },
         });
         mergeRange(ws, eStart, 9, eEnd, 9, { value: entry.paymentStatus, style: paymentStyle(entry.paymentStatus) });
-        mergeRange(ws, eStart, 10, eEnd, 10, { value: entry.parcelStatus, style: parcelStatusStyle(entry.parcelStatus) });
+        /* Shipping status is per parcel: every buyer of the Order Code shows
+           the batch's parcel status. */
+        const parcelStatus = (batch && batch.parcelStatus) || 'Secured';
+        mergeRange(ws, eStart, 10, eEnd, 10, { value: parcelStatus, style: parcelStatusStyle(parcelStatus) });
         mergeRange(ws, eStart, 13, eEnd, 13, { value: entry.remarks || '', style: baseStyle() });
 
         cursor = eEnd + 1;

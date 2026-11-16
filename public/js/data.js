@@ -4,7 +4,7 @@
 const SparkzStore = (() => {
   const STORAGE_KEY = 'sparkz-hub:v1';
   const BACKUP_KEY = 'sparkz-hub:v1:pre-server-backup';
-  const STORE_VERSION = 11; // Member colour tags (settings.members)
+  const STORE_VERSION = 12; // Parcel status is per Order Code (batch.parcelStatus)
 
   const PAYMENT_STATUSES = ['Pending', 'Paid', 'Cancelled'];
   const PARCEL_STATUSES = ['Secured', 'Arrived in KR', 'Arrived in CN', 'Arrived in JP', 'Arrived in PH'];
@@ -256,6 +256,38 @@ Please send your proof of payment in your ticket. Thank you!`;
       if (b.description === undefined) { b.description = ''; batchesDirty = true; }
       if (b.fee === undefined) { b.fee = 0; batchesDirty = true; }
     });
+    /* One parcel (Order Code) status shared by every buyer in it. Batches saved
+       before parcelStatus existed inherit the most common entry status (ties go
+       to the status later in PARCEL_STATUSES), empty parcels start 'Secured'.
+       Then every entry copies its parcel's status. */
+    let parcelsDirty = false;
+    batches.forEach((batch) => {
+      if (batch.parcelStatus === undefined) {
+        const counts = {};
+        entries.forEach((e) => {
+          if (e.orderCode === batch.code && PARCEL_STATUSES.includes(e.parcelStatus)) {
+            counts[e.parcelStatus] = (counts[e.parcelStatus] || 0) + 1;
+          }
+        });
+        let status = 'Secured';
+        if (Object.keys(counts).length) {
+          status = [...PARCEL_STATUSES].sort(
+            (a, b) => (counts[b] || 0) - (counts[a] || 0) || PARCEL_STATUSES.indexOf(b) - PARCEL_STATUSES.indexOf(a),
+          )[0];
+        }
+        batch.parcelStatus = status;
+        parcelsDirty = true;
+      }
+    });
+    entries.forEach((entry) => {
+      const batch = batches.find((b) => b.code === entry.orderCode);
+      const status = batch && batch.parcelStatus !== undefined ? batch.parcelStatus : 'Secured';
+      if (entry.parcelStatus !== status) {
+        entry.parcelStatus = status;
+        parcelsDirty = true;
+      }
+    });
+
     const sheets = Array.isArray(state.isfSheets) ? state.isfSheets : [];
     let sheetsDirty = false;
     sheets.forEach((sheet) => {
@@ -303,7 +335,7 @@ Please send your proof of payment in your ticket. Thank you!`;
       }
     });
     state.isfSheets = sheets;
-    if (sheetsDirty || batchesDirty) {
+    if (sheetsDirty || batchesDirty || parcelsDirty) {
       markDirty(); // was a localStorage write here; now persisted after load
     }
     state = mergeSettingsDefaults(state);
@@ -1132,7 +1164,7 @@ const getBuyerFee = (entry) => {
     const prefix = state.settings.prefixes.find((p) => p.prefix === prefixKey);
     const number = parseInt(String(code).split('-').pop(), 10);
     if (!Number.isFinite(number) || number < 1) return null;
-    state.batches.push({ code, prefix: prefixKey, createdAt: Date.now(), dop: '', postLink: '', description: '' });
+    state.batches.push({ code, prefix: prefixKey, createdAt: Date.now(), dop: '', postLink: '', description: '', parcelStatus: 'Secured' });
     prefix.nextNumber = number + 1;
     state.currentBatch = code;
     persist();
@@ -1154,6 +1186,13 @@ const getBuyerFee = (entry) => {
   /* How many buyer entries currently carry this Order Code. */
   function getBatchEntryCount(code) {
     return (state.entries || []).filter((e) => e.orderCode === code).length;
+  }
+
+  /* The parcel's status, shared by every buyer entry of this Order Code.
+     Falls back to 'Secured' when the parcel or its status is missing. */
+  function getParcelStatus(entry) {
+    const batch = entry && state.batches.find((b) => b.code === entry.orderCode);
+    return batch && batch.parcelStatus !== undefined ? batch.parcelStatus : 'Secured';
   }
 
   /* Set a parcel's payment deadline: '' or a real 'YYYY-MM-DD' date.
@@ -1206,6 +1245,18 @@ const getBuyerFee = (entry) => {
     return true;
   }
 
+  /* Set a parcel's status: one of PARCEL_STATUSES. The same status is written
+     onto every buyer entry of this Order Code. Returns false for an unknown
+     parcel or an invalid status. */
+  function setBatchParcelStatus(code, status) {
+    const batch = state.batches.find((b) => b.code === code);
+    if (!batch || !PARCEL_STATUSES.includes(status)) return false;
+    batch.parcelStatus = status;
+    (state.entries || []).forEach((e) => { if (e.orderCode === code) e.parcelStatus = status; });
+    persist();
+    return true;
+  }
+
   /* Delete an Order Code (parcel): its batch, every entry under it, and — when
      it was the latest number for its prefix — that number so it can be reused.
      Refuses when the code is on an ISF sheet; the caller tells the user. */
@@ -1229,13 +1280,17 @@ const getBuyerFee = (entry) => {
   }
 
   function addEntry(data) {
+    /* Parcel status is per Order Code: the parcel's status always wins, any
+       incoming parcelStatus is ignored. */
+    const batch = state.batches.find((b) => b.code === data.orderCode);
+    const parcelStatus = batch && batch.parcelStatus !== undefined ? batch.parcelStatus : 'Secured';
     const entry = {
       id: `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       orderCode: data.orderCode,
       username: data.username,
       items: (data.items || []).map((i) => ({ ...i, isfType: i.isfType === undefined ? 'pc' : i.isfType })),
       paymentStatus: data.paymentStatus,
-      parcelStatus: data.parcelStatus,
+      parcelStatus,
       remarks: data.remarks || '',
       createdAt: Date.now(),
     };
@@ -1248,10 +1303,12 @@ const getBuyerFee = (entry) => {
   function updateEntry(id, data) {
     const entry = state.entries.find((e) => e.id === id);
     if (!entry) return null;
+    /* The parcel's status always wins: any incoming parcelStatus is ignored. */
+    const batch = state.batches.find((b) => b.code === entry.orderCode);
     entry.username = data.username;
     entry.items = (data.items || []).map((i) => ({ ...i, isfType: i.isfType === undefined ? 'pc' : i.isfType }));
     entry.paymentStatus = data.paymentStatus;
-    entry.parcelStatus = data.parcelStatus;
+    entry.parcelStatus = batch && batch.parcelStatus !== undefined ? batch.parcelStatus : 'Secured';
     entry.remarks = data.remarks || '';
     persist();
     return clone(entry);
@@ -1283,6 +1340,9 @@ const getBuyerFee = (entry) => {
     if (!state.batches.some((b) => b.code === targetCode)) return false;
     if (entry.orderCode === targetCode) return false;
     entry.orderCode = targetCode;
+    /* Moving parcels means taking the target parcel's status. */
+    const target = state.batches.find((b) => b.code === targetCode);
+    entry.parcelStatus = target && target.parcelStatus !== undefined ? target.parcelStatus : 'Secured';
     persist();
     return true;
   }
@@ -1364,6 +1424,7 @@ const getBuyerFee = (entry) => {
     getBatches: () => clone(state.batches),
     getBatch,
     getBatchEntryCount,
+    getParcelStatus,
     getCurrentBatch: () => state.currentBatch,
     getSettings: () => clone(state.settings),
     getPrefixes,
@@ -1383,6 +1444,7 @@ const getBuyerFee = (entry) => {
     setBatchPostLink,
     setBatchDescription,
     setBatchFee,
+    setBatchParcelStatus,
     getBatchFee,
     getEntryFee,
     entryTotalWithFee,

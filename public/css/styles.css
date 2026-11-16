@@ -1305,6 +1305,12 @@ nav[aria-label="Breadcrumb"] a:hover {
   }
 }
 
+/* Add Orders parcel status select: compact, like the DoP field next to it. */
+.oc-dop .oc-field-parcel-status .form-select {
+  width: 17rem;
+  max-width: 100%;
+}
+
 /* ---------- Parcel description (Add Orders) ---------- */
 .oc-desc {
   margin-top: 1rem;

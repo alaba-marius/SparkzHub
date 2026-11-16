@@ -6,8 +6,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const form = document.getElementById('orderForm');
   const username = document.getElementById('username');
   const paymentStatus = document.getElementById('paymentStatus');
-  const parcelStatus = document.getElementById('parcelStatus');
   const remarks = document.getElementById('remarks');
+  const parcelStatusSelect = document.getElementById('parcelStatusSelect');
   const batchSelect = document.getElementById('batchSelect');
   const parcelDop = document.getElementById('parcelDop');
   const parcelLink = document.getElementById('parcelLink');
@@ -69,6 +69,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       ? `Applies to every buyer in ${escapeHtml(code)}. Both are used in Copy OC.`
       : '';
 
+    parcelStatusSelect.disabled = !hasParcel;
+    parcelStatusSelect.value = batch ? batch.parcelStatus || 'Secured' : 'Secured';
+
     document.getElementById('inParcelCount').textContent = entries.length;
     document.getElementById('parcelBuyers').innerHTML = entries.length
       ? [...entries].reverse().map((e) => `
@@ -96,12 +99,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     form.reset();
     form.classList.remove('was-validated');
     paymentStatus.value = 'Pending';
-    parcelStatus.value = 'Secured';
     editor.setItems([]);
   }
 
   fillSelect(paymentStatus, SparkzStore.PAYMENT_STATUSES, { selected: 'Pending' });
-  fillSelect(parcelStatus, SparkzStore.PARCEL_STATUSES, { selected: 'Secured' });
+  fillSelect(parcelStatusSelect, SparkzStore.PARCEL_STATUSES);
   editor.setItems([]);
   renderBatch();
 
@@ -161,6 +163,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       showToast(`DoP cleared for ${escapeHtml(code)}.`);
     }
+  });
+
+  parcelStatusSelect.addEventListener('change', (event) => {
+    const code = SparkzStore.getCurrentBatch();
+    if (!code) return;
+    if (!SparkzStore.setBatchParcelStatus(code, event.target.value)) {
+      parcelStatusSelect.classList.add('is-invalid');
+      showToast(`Invalid parcel status for ${escapeHtml(code)}.`, { variant: 'danger' });
+      return;
+    }
+    parcelStatusSelect.classList.remove('is-invalid');
+    showToast(`${escapeHtml(code)} marked ${escapeHtml(event.target.value)}.`);
   });
 
   parcelLink.addEventListener('input', () => {
@@ -276,7 +290,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       username: name,
       items: editor.getItems(),
       paymentStatus: paymentStatus.value,
-      parcelStatus: parcelStatus.value,
       remarks: remarks.value.trim(),
     });
 
