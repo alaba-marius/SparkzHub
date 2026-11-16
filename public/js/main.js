@@ -28,8 +28,15 @@ const Sparkz = (() => {
       .replace(/'/g, '&#39;');
   }
 
-  const paymentBadge = (status) =>
-    `<span class="status-badge ${PAYMENT_CLASS[status] || ''}"><span class="dot" aria-hidden="true"></span>${escapeHtml(status)}</span>`;
+  const paymentBadge = (entry) => {
+    /* Plain status span when passed a status string (Add Orders); a clickable
+       badge button with a status popover when passed a buyer entry (Masterlist). */
+    const status = typeof entry === 'string' ? entry : entry.paymentStatus;
+    const klass = PAYMENT_CLASS[status] || '';
+    const inner = `<span class="dot" aria-hidden="true"></span>${escapeHtml(status)}`;
+    if (typeof entry === 'string') return `<span class="status-badge ${klass}">${inner}</span>`;
+    return `<button type="button" class="status-badge ${klass}" data-id="${escapeHtml(entry.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Payment status for @${escapeHtml(entry.username)}: ${escapeHtml(status)}. Change">${inner}<i class="bi bi-chevron-down" aria-hidden="true"></i></button>`;
+  };
 
   const parcelBadge = (status) =>
     `<span class="parcel-badge ${PARCEL_CLASS[status] || ''}"><i class="bi bi-geo-alt" aria-hidden="true"></i>${escapeHtml(status)}</span>`;
@@ -185,7 +192,7 @@ const Sparkz = (() => {
     }
   }
 
-  function showToast(message, { variant = 'success', actionHref, actionLabel } = {}) {
+  function showToast(message, { variant = 'success', actionHref, actionLabel, action, delay } = {}) {
     let container = document.getElementById('toastContainer');
     if (!container) {
       container = document.createElement('div');
@@ -193,7 +200,7 @@ const Sparkz = (() => {
       container.className = 'toast-container position-fixed bottom-0 end-0 p-3';
       document.body.appendChild(container);
     }
-    const icons = { success: 'bi-check-circle-fill', danger: 'bi-exclamation-circle-fill', info: 'bi-info-circle-fill' };
+    const icons = { success: 'bi-check-circle-fill', danger: 'bi-exclamation-circle-fill', info: 'bi-info-circle-fill', dark: 'bi-check-circle-fill' };
     const el = document.createElement('div');
     el.className = `toast sz-toast sz-toast-${variant}`;
     el.setAttribute('role', variant === 'danger' ? 'alert' : 'status');
@@ -208,8 +215,21 @@ const Sparkz = (() => {
         </div>
         <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="toast" aria-label="Close"></button>
       </div>`;
+    if (action) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'toast-action';
+      btn.textContent = escapeHtml(action.label);
+      btn.addEventListener('click', (event) => {
+        event.preventDefault();
+        action.onClick();
+        const instance = bootstrap.Toast.getInstance(el);
+        if (instance) instance.hide();
+      });
+      el.querySelector('.flex-grow-1').appendChild(btn);
+    }
     container.appendChild(el);
-    const toast = new bootstrap.Toast(el, { delay: 5000 });
+    const toast = new bootstrap.Toast(el, { delay: delay || 5000 });
     el.addEventListener('hidden.bs.toast', () => el.remove());
     toast.show();
   }
@@ -710,3 +730,11 @@ const Sparkz = (() => {
     memberTextColor,
   };
 })();
+
+/* Never let a wheel gesture accidentally change a focused number field's
+   value (Price, Quantity, Fee…). type="number" stays so phone numeric
+   keypads and validation keep working. */
+addEventListener('wheel', (event) => {
+  const target = event.target;
+  if (target.matches('input[type=number]') && document.activeElement === target) target.blur();
+}, { passive: true });

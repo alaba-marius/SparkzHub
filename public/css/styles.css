@@ -695,6 +695,64 @@ body {
   border-color: #f4b9b9;
 }
 
+/* ---------- Clickable payment badge (Masterlist) ---------- */
+button.status-badge {
+  appearance: none;
+  border-style: solid;
+  border-width: 1px;
+  margin: 0;
+  text-align: left;
+  cursor: pointer;
+}
+button.status-badge:hover { border-color: currentColor; }
+button.status-badge:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--bs-focus-ring-color);
+}
+button.status-badge .bi-chevron-down {
+  font-size: 0.7em;
+  opacity: 0.7;
+}
+
+/* Body-level payment status popover: a parcel card's overflow:hidden
+   can never clip it. */
+.sz-pay-menu {
+  position: fixed;
+  z-index: 1200;
+  width: 170px;
+  padding: 6px;
+  border: 1px solid var(--sz-border-strong);
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+.sz-pay-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  text-align: left;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+}
+.sz-pay-menu-item[aria-checked="true"] { background: var(--sz-raised); }
+.sz-pay-menu-item:hover:not([aria-checked="true"]) { background: #f4f6f8; }
+
+/* Number inputs: keep type="number" (numeric keypad, validation) but never
+   show spinner arrows. */
+input[type=number]::-webkit-outer-spin-button,
+input[type=number]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+
 .badge-dashed {
   display: inline-flex;
   align-items: center;
@@ -1696,6 +1754,22 @@ nav[aria-label="Breadcrumb"] a:hover {
   font-size: 0.65rem;
   margin-top: 4px;
 }
+button.toast-action {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0.3rem 0 0 0.5rem;
+  cursor: pointer;
+  text-decoration: underline;
+  font: inherit;
+}
+.sz-toast-dark {
+  background: var(--sz-ink);
+  color: #fff;
+}
+.sz-toast-dark .toast-message { color: #fff; }
+.sz-toast-dark .toast-icon { color: var(--sz-brand); }
+.sz-toast-dark .toast-action { color: var(--sz-brand); }
 
 /* ---------- Tables (ISF / Settings) ---------- */
 .table-sz {

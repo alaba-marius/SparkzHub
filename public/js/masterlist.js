@@ -202,7 +202,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           <ul class="product-list" aria-label="Products for @${name}">${products}</ul>
           ${entry.remarks ? `<p class="remarks-note"><i class="bi bi-chat-left-text" aria-hidden="true"></i><span>${escapeHtml(entry.remarks)}</span></p>` : ''}
         </div>
-        <div class="cell-payment"><span class="visually-hidden">Payment status: </span>${paymentBadge(entry.paymentStatus)}</div>
+        <div class="cell-payment"><span class="visually-hidden">Payment status: </span>${paymentBadge(entry)}</div>
         <div class="cell-parcel"><span class="visually-hidden">Parcel status: </span>${parcelBadge(SparkzStore.getParcelStatus(entry))}</div>
         <div class="cell-total"><span class="cell-label">Total</span><span class="buyer-total-value">${formatPeso(total)}</span>${entryFee > 0 ? `<div class="fee-note text-muted small">incl. ${formatPeso(entryFee)} fee</div>` : ''}</div>
         <div class="cell-actions dropdown">
@@ -321,6 +321,141 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  /* ---------- Quick payment status change from the badge ---------- */
+
+  /* One popover at a time, rendered at body level so a parcel card's
+     overflow:hidden can never clip it. */
+  let payMenu = null; // { badge, id, entry, menu }
+  let payMenuReady = false;
+
+  function closePayMenu(returnFocus) {
+    if (!payMenu) return;
+    payMenu.menu.remove();
+    payMenu.badge.setAttribute('aria-expanded', 'false');
+    if (returnFocus) payMenu.badge.focus();
+    payMenu = null;
+  }
+
+  function ensurePayMenuListeners() {
+    if (payMenuReady) return;
+    payMenuReady = true;
+    document.addEventListener('click', (event) => {
+      if (!payMenu) return;
+      if (payMenu.menu.contains(event.target)) return;
+      if (payMenu.badge.contains(event.target)) return;
+      closePayMenu();
+    });
+    window.addEventListener('scroll', () => { if (payMenu) closePayMenu(); }, true);
+  }
+
+  function positionMenu(menu, badge) {
+    const rect = badge.getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const pad = 8;
+    let top = rect.bottom + 6;
+    if (top + box.height > vh - pad && rect.top - box.height - 6 >= pad) top = rect.top - box.height - 6;
+    if (top < pad) top = pad;
+    if (top + box.height > vh - pad) top = vh - box.height - pad;
+    let left = rect.left;
+    if (left < pad) left = pad;
+    if (left + box.width > vw - pad) left = vw - box.width - pad;
+    if (left < pad) left = pad;
+    menu.style.top = `${top}px`;
+    menu.style.left = `${left}px`;
+  }
+
+  function openPayMenu(badge) {
+    const id = badge.dataset.id;
+    const entry = SparkzStore.getEntry(id);
+    if (!entry) return;
+    closePayMenu();
+    ensurePayMenuListeners();
+
+    const menu = document.createElement('div');
+    menu.className = 'sz-pay-menu';
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', 'Payment status');
+    menu.style.position = 'fixed';
+    menu.style.top = '0';
+    menu.style.left = '0';
+    menu.style.visibility = 'hidden';
+    SparkzStore.PAYMENT_STATUSES.forEach((status) => {
+      const checked = status === entry.paymentStatus;
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.setAttribute('role', 'menuitemradio');
+      item.ariaChecked = checked;
+      item.className = 'sz-pay-menu-item';
+      item.dataset.status = status;
+      item.innerHTML = `<span>${escapeHtml(status)}</span>${checked ? '<span aria-hidden="true">✓</span>' : ''}`;
+      menu.appendChild(item);
+    });
+    document.body.appendChild(menu);
+    positionMenu(menu, badge);
+    menu.style.visibility = '';
+    menu.querySelector('[role="menuitemradio"]').focus();
+
+    badge.setAttribute('aria-expanded', 'true');
+    payMenu = { badge, id, entry, menu };
+
+    menu.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); closePayMenu(true); return; }
+      if (event.key === 'Tab') { event.preventDefault(); closePayMenu(); return; }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const items = [...menu.querySelectorAll('[role="menuitemradio"]')];
+        const index = items.indexOf(document.activeElement);
+        let next = index;
+        if (event.key === 'ArrowDown') next = index < items.length - 1 ? index + 1 : 0;
+        else next = index > 0 ? index - 1 : items.length - 1;
+        items[next]?.focus();
+      }
+    });
+
+    menu.addEventListener('click', (event) => {
+      const item = event.target.closest('[role="menuitemradio"]');
+      if (!item) return;
+      const status = item.dataset.status;
+      if (status === entry.paymentStatus) { closePayMenu(); return; }
+      const previous = entry.paymentStatus;
+      const ok = SparkzStore.updateEntry(id, {
+        username: entry.username,
+        items: entry.items,
+        paymentStatus: status,
+        remarks: entry.remarks,
+      });
+      closePayMenu();
+      if (!ok) return;
+      render();
+      showPayToast(id, entry.username, status, previous);
+    });
+  }
+
+  function showPayToast(id, username, status, previous) {
+    showToast(`<strong>@${escapeHtml(username)}</strong> marked <strong>${escapeHtml(status)}</strong>.`, {
+      variant: 'dark',
+      delay: 6000,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          const entry = SparkzStore.getEntry(id);
+          if (!entry) return;
+          const ok = SparkzStore.updateEntry(id, {
+            username: entry.username,
+            items: entry.items,
+            paymentStatus: previous,
+            remarks: entry.remarks,
+          });
+          if (!ok) return;
+          render();
+          showToast(`<strong>@${escapeHtml(username)}</strong> marked <strong>${escapeHtml(previous)}</strong>.`);
+        },
+      },
+    });
+  }
+
   /* Remember which parcels the user collapsed so re-renders keep their state */
   el.list.addEventListener('hide.bs.collapse', (e) => {
     if (e.target.dataset.code) collapsed.add(e.target.dataset.code);
@@ -344,6 +479,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
   el.list.addEventListener('keydown', (event) => {
     if (event.target.closest('select[data-action="set-parcel-status"]')) event.stopPropagation();
+  });
+  el.list.addEventListener('click', (event) => {
+    const badge = event.target.closest('button.status-badge[data-id]');
+    if (!badge) return;
+    event.stopPropagation();
+    if (payMenu && payMenu.badge === badge) { closePayMenu(); return; }
+    closePayMenu();
+    openPayMenu(badge);
+  });
+  el.list.addEventListener('keydown', (event) => {
+    const badge = event.target.closest('button.status-badge[data-id]');
+    if (!badge) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (payMenu && payMenu.badge === badge) { closePayMenu(); return; }
+      closePayMenu();
+      openPayMenu(badge);
+    }
   });
 
   function setAll(open) {
