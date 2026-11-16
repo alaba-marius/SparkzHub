@@ -14,6 +14,7 @@
   --sz-raised: #f3f5f7;
   --sz-border: rgba(36, 38, 42, 0.08);
   --sz-border-strong: rgba(36, 38, 42, 0.16);
+  --sz-skeleton: #e6e9ed;
 
   /* Brand */
   --sz-brand: #8DDAFF;
@@ -2488,4 +2489,57 @@ button.toast-action {
   font-size: 0.75rem;
   color: var(--sz-muted);
   min-height: 1em;
+}
+
+/* ---------- Skeleton loading states ---------- */
+.sk {
+  display: block;
+  background: var(--sz-skeleton);
+  border-radius: 8px;
+  animation: sk-pulse 1.4s ease-in-out infinite;
+}
+.sk-card {
+  border: 1px solid var(--sz-border);
+  border-radius: var(--sz-radius);
+  background: var(--sz-surface);
+  min-height: 120px;
+}
+.error-card {
+  text-align: center;
+  padding: 2rem 1rem;
+}
+.error-card p {
+  margin-bottom: 1rem;
+  color: var(--sz-muted);
+}
+@keyframes sk-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .sk-header {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 0.5rem !important;
+  }
+  .sk-header .sk {
+    width: 100% !important;
+    margin-right: 0 !important;
+    margin-bottom: 0 !important;
+  }
+  .sk-buyer-row {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 0.5rem !important;
+  }
+  .sk-buyer-row .sk {
+    width: 100% !important;
+    margin-right: 0 !important;
+  }
 }

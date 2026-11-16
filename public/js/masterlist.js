@@ -1,6 +1,5 @@
 /* Sparkz Hub — Masterlist page */
 document.addEventListener('DOMContentLoaded', async () => {
-  await SparkzStore.ready;
   const { formatPeso, escapeHtml, paymentBadge, parcelBadge, fillSelect, showToast, renderConfirmation, ProductEditor, formatDate, memberPillHtml } = Sparkz;
 
   const el = {
@@ -20,6 +19,119 @@ document.addEventListener('DOMContentLoaded', async () => {
     list: document.getElementById('batchList'),
     empty: document.getElementById('emptyState'),
   };
+
+  const content = document.getElementById('masterlistContent');
+  const skeleton = document.getElementById('masterlistSkeleton');
+  const errorEl = document.getElementById('masterlistError');
+  const retryBtn = document.getElementById('masterlistRetry');
+
+  const SKELETON = `
+    <div class="row g-3 mb-4">
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk" style="height:150px;"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk" style="height:150px;"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk" style="height:150px;"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk" style="height:150px;"></div></div>
+    </div>
+    <section class="card-soft filter-bar mb-4" style="min-height:160px;">
+      <div class="sk" style="height:40px;width:60%;"></div>
+      <div class="sk" style="height:40px;width:100%;margin-top:0.5rem;"></div>
+      <div class="sk" style="height:40px;width:100%;margin-top:0.5rem;"></div>
+    </section>
+    <div class="sk-card" style="min-height:260px;margin-bottom:1rem;">
+      <div class="sk-header" style="display:flex;align-items:center;gap:0.5rem;padding:0.75rem 1rem;">
+        <div class="sk" style="width:24px;height:24px;"></div>
+        <div class="sk" style="width:44px;height:44px;border-radius:8px;"></div>
+        <div style="flex:1;min-width:0;">
+          <div class="sk" style="width:110px;height:14px;"></div>
+          <div class="sk" style="width:170px;height:12px;margin-top:0.25rem;"></div>
+        </div>
+        <div class="sk" style="width:170px;height:36px;"></div>
+        <div class="sk" style="width:110px;height:36px;border-radius:6px;"></div>
+      </div>
+      <div style="padding:0 1rem;">
+        <div class="sk-buyer-row" style="height:48px;margin:0.5rem 0;display:flex;align-items:center;gap:0.5rem;">
+          <div class="sk" style="width:60px;height:14px;"></div>
+          <div class="sk" style="width:24px;height:12px;margin-top:0.1rem;"></div>
+          <div class="sk" style="flex:1;height:40px;border-radius:6px;"></div>
+          <div class="sk" style="width:70px;height:24px;border-radius:4px;"></div>
+          <div class="sk" style="width:70px;height:24px;border-radius:4px;"></div>
+          <div class="sk" style="width:80px;height:24px;border-radius:4px;"></div>
+        </div>
+        <div class="sk-buyer-row" style="height:48px;margin:0.5rem 0;display:flex;align-items:center;gap:0.5rem;">
+          <div class="sk" style="width:60px;height:14px;"></div>
+          <div class="sk" style="width:24px;height:12px;margin-top:0.1rem;"></div>
+          <div class="sk" style="flex:1;height:40px;border-radius:6px;"></div>
+          <div class="sk" style="width:70px;height:24px;border-radius:4px;"></div>
+          <div class="sk" style="width:70px;height:24px;border-radius:4px;"></div>
+          <div class="sk" style="width:80px;height:24px;border-radius:4px;"></div>
+        </div>
+        <div class="sk-buyer-row" style="height:48px;margin:0.5rem 0;display:flex;align-items:center;gap:0.5rem;">
+          <div class="sk" style="width:60px;height:14px;"></div>
+          <div class="sk" style="width:24px;height:12px;margin-top:0.1rem;"></div>
+          <div class="sk" style="flex:1;height:40px;border-radius:6px;"></div>
+          <div class="sk" style="width:70px;height:24px;border-radius:4px;"></div>
+          <div class="sk" style="width:70px;height:24px;border-radius:4px;"></div>
+          <div class="sk" style="width:80px;height:24px;border-radius:4px;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="sk-card" style="min-height:80px;">
+      <div class="sk-header" style="display:flex;align-items:center;gap:0.5rem;padding:0.75rem 1rem;">
+        <div class="sk" style="width:24px;height:24px;"></div>
+        <div class="sk" style="width:44px;height:44px;border-radius:8px;"></div>
+        <div style="flex:1;min-width:0;">
+          <div class="sk" style="width:110px;height:14px;"></div>
+          <div class="sk" style="width:170px;height:12px;margin-top:0.25rem;"></div>
+        </div>
+        <div class="sk" style="width:170px;height:36px;"></div>
+        <div class="sk" style="width:110px;height:36px;border-radius:6px;"></div>
+      </div>
+    </div>
+  `;
+
+  const skel = Sparkz.skeletonLoader({
+    container: skeleton,
+    skeleton: SKELETON,
+    onReady() {
+      content.classList.remove('d-none');
+      content.setAttribute('aria-busy', 'false');
+    },
+    onError() {
+      errorEl.classList.remove('d-none');
+      content.setAttribute('aria-busy', 'false');
+    },
+  });
+  skel.start();
+
+  retryBtn.addEventListener('click', () => {
+    errorEl.classList.add('d-none');
+    content.setAttribute('aria-busy', 'true');
+    const r = Sparkz.skeletonLoader({
+      container: skeleton,
+      skeleton: SKELETON,
+      onReady() {
+        content.classList.remove('d-none');
+        content.setAttribute('aria-busy', 'false');
+        populateFilters();
+        render();
+      },
+      onError() {
+        errorEl.classList.remove('d-none');
+        content.setAttribute('aria-busy', 'false');
+      },
+    });
+    r.start();
+    SparkzStore.reload().then(() => r.ready()).catch(() => r.fail());
+  });
+
+  let readyOk = false;
+  try {
+    await SparkzStore.ready;
+    skel.ready();
+    readyOk = true;
+  } catch {
+    skel.fail();
+  }
 
   const collapsed = new Set();
   const params = new URLSearchParams(window.location.search);
@@ -686,6 +798,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (button.dataset.action === 'copy-oc') copyOc(button.dataset.id);
   });
 
-  populateFilters();
-  render();
+  if (readyOk) {
+    populateFilters();
+    render();
+  }
 });

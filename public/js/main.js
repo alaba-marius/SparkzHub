@@ -94,33 +94,18 @@ const Sparkz = (() => {
     return html;
   }
 
-  async function renderShell() {
-    await SparkzStore.ready;
+  let shellRendered = false;
+
+  /* Static shell: brand, nav, profile defaults, batch placeholder. Renders
+     immediately on DOMContentLoaded so the sidebar is never blank during a
+     slow /api/state load. Data-dependent parts (batch card, profile values)
+     are filled in by renderBatchCard() after SparkzStore.ready. */
+  function renderShellStatic() {
+    if (shellRendered) return;
+    shellRendered = true;
     const page = document.body.dataset.page;
     const sidebar = document.getElementById('sidebar');
     const topbar = document.getElementById('topbar');
-    const settings = SparkzStore.getSettings();
-    const current = SparkzStore.getCurrentBatch();
-    const buyersInCurrent = SparkzStore.getEntries().filter((e) => e.orderCode === current).length;
-    const hasProfile = Boolean(settings.profile.name);
-    const initials = hasProfile
-      ? settings.profile.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
-      : '?';
-    const batchCard = !current
-      ? `<div class="sidebar-batch">
-          <p class="sidebar-batch-label">Current parcel</p>
-          <p class="sidebar-batch-empty">No parcel yet</p>
-          <a class="btn btn-sm btn-primary w-100" href="add-orders.html"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create parcel</a>
-        </div>`
-      : `<div class="sidebar-batch">
-          <p class="sidebar-batch-label">Current parcel</p>
-          <p class="sidebar-batch-code">${escapeHtml(current)}</p>
-          <p class="sidebar-batch-meta">${buyersInCurrent} buyer ${buyersInCurrent === 1 ? 'entry' : 'entries'}</p>
-          <a class="btn btn-sm btn-primary w-100" href="add-orders.html"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add Order</a>
-        </div>`;
-    const profileText = hasProfile
-      ? `<span class="profile-name">${escapeHtml(settings.profile.name)}</span><span class="profile-handle">@${escapeHtml(settings.profile.handle)}</span>`
-      : `<a href="settings.html#account" class="text-reset text-decoration-none">Set up profile</a>`;
 
     const brand = `
       <a class="brand" href="index.html">
@@ -150,14 +135,15 @@ const Sparkz = (() => {
                 </li>`).join('')}
             </ul>
           </nav>
-
-          ${batchCard}
-
+          <div class="sidebar-batch" id="sidebarBatchCard">
+            <p class="sidebar-batch-label">Current parcel</p>
+            <p class="sidebar-batch-empty">Loading…</p>
+          </div>
           <div class="dropup sidebar-profile mt-auto">
             <button class="profile-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-              <span class="avatar avatar-lg" aria-hidden="true">${escapeHtml(initials)}</span>
+              <span class="avatar avatar-lg" aria-hidden="true">?</span>
               <span class="profile-text">
-                ${profileText}
+                <a href="settings.html#account" class="text-reset text-decoration-none">Set up profile</a>
               </span>
               <i class="bi bi-three-dots-vertical ms-auto" aria-hidden="true"></i>
             </button>
@@ -168,6 +154,14 @@ const Sparkz = (() => {
             </ul>
           </div>
         </div>`;
+    }
+
+    if (topbar) {
+      topbar.innerHTML = `
+        ${brand}
+        <button class="btn btn-icon" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="Open navigation">
+          <i class="bi bi-list fs-4" aria-hidden="true"></i>
+        </button>`;
     }
 
     const logoutBtn = document.getElementById('szLogout');
@@ -182,13 +176,66 @@ const Sparkz = (() => {
         location.href = '/login';
       });
     }
+  }
 
-    if (topbar) {
-      topbar.innerHTML = `
-        ${brand}
-        <button class="btn btn-icon" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar" aria-label="Open navigation">
-          <i class="bi bi-list fs-4" aria-hidden="true"></i>
-        </button>`;
+  /* Fill the data-dependent parts of the sidebar (current-parcel card and
+     profile values) once SparkzStore.ready resolves. Called once from
+     renderShell() and again from page code after each batch mutation. */
+  function renderBatchCard() {
+    const sidebar = document.getElementById('sidebar');
+    if (!sidebar) return;
+    const current = SparkzStore.getCurrentBatch();
+    const settings = SparkzStore.getSettings();
+    const entries = SparkzStore.getEntries();
+    const buyersInCurrent = current ? entries.filter((e) => e.orderCode === current).length : 0;
+    const hasProfile = Boolean(settings.profile.name);
+    const initials = hasProfile
+      ? settings.profile.name.split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase()
+      : '?';
+    const profileText = hasProfile
+      ? `<span class="profile-name">${escapeHtml(settings.profile.name)}</span><span class="profile-handle">@${escapeHtml(settings.profile.handle)}</span>`
+      : `<a href="settings.html#account" class="text-reset text-decoration-none">Set up profile</a>`;
+
+    const batchCard = !current
+      ? `<div class="sidebar-batch">
+          <p class="sidebar-batch-label">Current parcel</p>
+          <p class="sidebar-batch-empty">No parcel yet</p>
+          <a class="btn btn-sm btn-primary w-100" href="add-orders.html"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create parcel</a>
+        </div>`
+      : `<div class="sidebar-batch">
+          <p class="sidebar-batch-label">Current parcel</p>
+          <p class="sidebar-batch-code">${escapeHtml(current)}</p>
+          <p class="sidebar-batch-meta">${buyersInCurrent} buyer ${buyersInCurrent === 1 ? 'entry' : 'entries'}</p>
+          <a class="btn btn-sm btn-primary w-100" href="add-orders.html"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add Order</a>
+        </div>`;
+
+    const existing = sidebar.querySelector('.sidebar-batch');
+    if (existing) existing.outerHTML = batchCard;
+
+    const avatar = sidebar.querySelector('.sidebar-profile .avatar-lg');
+    const profileTextEl = sidebar.querySelector('.sidebar-profile .profile-text');
+    if (avatar) avatar.textContent = initials;
+    if (profileTextEl) profileTextEl.innerHTML = profileText;
+  }
+
+  async function renderShell() {
+    renderShellStatic();
+    try {
+      await SparkzStore.ready;
+      renderBatchCard();
+    } catch {
+      /* Load failed: the nav is already visible; leave an empty batch card so
+         nothing shows wrong values. */
+      const sidebar = document.getElementById('sidebar');
+      if (sidebar) {
+        const existing = sidebar.querySelector('.sidebar-batch');
+        if (existing) existing.outerHTML = `
+          <div class="sidebar-batch">
+            <p class="sidebar-batch-label">Current parcel</p>
+            <p class="sidebar-batch-empty">No parcel yet</p>
+            <a class="btn btn-sm btn-primary w-100" href="add-orders.html"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create parcel</a>
+          </div>`;
+      }
     }
   }
 
@@ -711,6 +758,34 @@ const Sparkz = (() => {
     modal.show();
   }
 
+  /* ---------- Shared skeleton loading state ---------- */
+  /* Reveals `skeleton` inside `container` only after ~150 ms, so fast loads
+     never flash it. `onReady` renders the real content; `onError` shows the
+     error card. Returns { start, ready, fail }. */
+  function skeletonLoader({ container, skeleton, onReady, onError }) {
+    let timer = null;
+    let settled = false;
+    let showing = false;
+
+    function reveal() {
+      if (settled || showing) return;
+      showing = true;
+      container.classList.remove('d-none');
+      container.innerHTML = skeleton;
+    }
+
+    function clear() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (showing) { container.innerHTML = ''; container.classList.add('d-none'); showing = false; }
+    }
+
+    return {
+      start() { timer = setTimeout(reveal, 150); },
+      ready() { settled = true; clear(); onReady(); },
+      fail() { settled = true; clear(); onError(); },
+    };
+  }
+
   document.addEventListener('DOMContentLoaded', renderShell);
 
   return {
@@ -725,6 +800,7 @@ const Sparkz = (() => {
     renderShell,
     renderConfirmation,
     formatDate: SparkzStore.formatDate,
+    skeletonLoader,
     ProductEditor,
     memberPillHtml,
     memberTextColor,

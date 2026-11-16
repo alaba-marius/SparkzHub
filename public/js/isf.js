@@ -8,7 +8,7 @@
  * Rates live on the sheet (sheet.rates, keyed by ISF type id), not in Settings.
  */
 document.addEventListener('DOMContentLoaded', async () => {
-  await SparkzStore.ready;
+  try { await SparkzStore.ready; } catch { SparkzStore.showServerUnavailable(); return; }
   const { formatPeso, escapeHtml, showToast, showConfirm } = Sparkz;
   const ISF_STATUSES = SparkzStore.ISF_STATUSES;
   const LAST_SHEET_KEY = 'sparkz-hub:last-isf-sheet';

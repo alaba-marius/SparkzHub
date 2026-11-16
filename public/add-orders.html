@@ -31,7 +31,8 @@
 
         <div class="row g-4">
           <div class="col-xl-8">
-            <section class="card-soft batch-banner" aria-labelledby="currentCodeLabel">
+            <div id="addOrdersBanner" aria-busy="true" class="d-none">
+              <section class="card-soft batch-banner" aria-labelledby="currentCodeLabel">
               <div id="newBatchBanner" class="batch-banner-new d-none" role="status" aria-live="polite">
                 <i class="bi bi-box-seam" aria-hidden="true"></i>
                 New parcel <strong id="newBatchBannerCode"></strong> created. Buyers you save now go into this parcel.
@@ -102,7 +103,19 @@
                 <textarea class="form-control" id="parcelDescription" rows="3" placeholder="Add a description for this entire parcel code…" maxlength="1000" aria-describedby="descCounter"></textarea>
                 <p class="desc-counter" id="descCounter">0 / 1000</p>
               </div>
-            </section>
+              </section>
+            </div>
+
+            <div id="addOrdersSkeleton" class="d-none" aria-hidden="true">
+              <div class="sk sk-card" style="height:420px;"></div>
+            </div>
+
+            <div id="addOrdersError" role="alert" class="d-none" aria-live="polite">
+              <div class="card-soft error-card">
+                <p>Couldn't load your data.</p>
+                <button type="button" id="addOrdersRetry" class="btn btn-primary">Retry</button>
+              </div>
+            </div>
 
             <div id="noParcelState" class="card-soft empty-state d-none">
               <div class="empty-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></div>

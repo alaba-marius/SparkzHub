@@ -1,6 +1,6 @@
 /* Sparkz Hub — Settings page. Every section loads from and saves to SparkzStore. */
 document.addEventListener('DOMContentLoaded', async () => {
-  await SparkzStore.ready;
+  try { await SparkzStore.ready; } catch { SparkzStore.showServerUnavailable(); return; }
   const { formatPeso, escapeHtml, showToast, renderConfirmation, memberPillHtml, memberTextColor } = Sparkz;
   const { DEFAULT_TEMPLATE, TEMPLATE_PLACEHOLDERS, getMembers, getDefaultMembers, setMembers, memberForItem, entryTotalWithFee } = SparkzStore;
   const settings = SparkzStore.getSettings();

@@ -31,90 +31,101 @@
           </a>
         </div>
 
-        <section class="row g-3 mb-4" aria-label="Payment summary">
-          <div class="col-12 col-md-6 col-lg-3">
-            <div class="card-soft summary-card" style="--accent:#7DBF8E;">
-              <div class="summary-body">
-                <p class="summary-label">Paid</p>
-                <p class="summary-value" id="paidAmount">₱0.00</p>
-                <p class="summary-caption" id="paidBuyers">0 buyers paid</p>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 col-md-6 col-lg-3">
-            <div class="card-soft summary-card" style="--accent:#FFC72C;">
-              <div class="summary-body">
-                <p class="summary-label">Still unpaid</p>
-                <p class="summary-value" id="unpaidAmount">₱0.00</p>
-                <p class="summary-caption" id="unpaidBuyers">0 buyers</p>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 col-md-6 col-lg-3">
-            <div class="card-soft summary-card" style="--accent:#8DDAFF;">
-              <div class="summary-body">
-                <p class="summary-label">Ready to ship</p>
-                <p class="summary-value" id="readyCount">0 parcels</p>
-                <p class="summary-caption">fully paid, waiting for ISF</p>
-              </div>
-            </div>
-          </div>
-          <div class="col-12 col-md-6 col-lg-3">
-            <div class="card-soft summary-card" id="cardNextDop" style="--accent:#FF428A;">
-              <div class="summary-body">
-                <p class="summary-label">Next DoP</p>
-                <p class="summary-value" id="nextDopValue">—</p>
-                <p class="summary-caption" id="nextDopCaption">No deadline set</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section class="card-soft filter-bar mb-4" aria-label="Search and filters">
-          <div class="row g-2 align-items-center">
-            <div class="col-12 col-lg-4">
-              <label class="visually-hidden" for="searchInput">Search</label>
-              <div id="filterSticky" role="region" aria-label="Search and filters">
-                <div class="input-group search-group">
-                  <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-                  <input type="search" class="form-control" id="searchInput" placeholder="Search name, item, or description" autocomplete="off">
+        <div id="masterlistContent" aria-busy="true" class="d-none">
+          <section class="row g-3 mb-4" aria-label="Payment summary">
+            <div class="col-12 col-md-6 col-lg-3">
+              <div class="card-soft summary-card" style="--accent:#7DBF8E;">
+                <div class="summary-body">
+                  <p class="summary-label">Paid</p>
+                  <p class="summary-value" id="paidAmount">₱0.00</p>
+                  <p class="summary-caption" id="paidBuyers">0 buyers paid</p>
                 </div>
               </div>
             </div>
-            <div class="col-12 col-sm-4 col-lg-2">
-              <label class="visually-hidden" for="batchFilter">Order Code</label>
-              <select class="form-select" id="batchFilter"></select>
+            <div class="col-12 col-md-6 col-lg-3">
+              <div class="card-soft summary-card" style="--accent:#FFC72C;">
+                <div class="summary-body">
+                  <p class="summary-label">Still unpaid</p>
+                  <p class="summary-value" id="unpaidAmount">₱0.00</p>
+                  <p class="summary-caption" id="unpaidBuyers">0 buyers</p>
+                </div>
+              </div>
             </div>
-            <div class="col-6 col-sm-4 col-lg-2">
-              <label class="visually-hidden" for="paymentFilter">Payment status</label>
-              <select class="form-select" id="paymentFilter"></select>
+            <div class="col-12 col-md-6 col-lg-3">
+              <div class="card-soft summary-card" style="--accent:#8DDAFF;">
+                <div class="summary-body">
+                  <p class="summary-label">Ready to ship</p>
+                  <p class="summary-value" id="readyCount">0 parcels</p>
+                  <p class="summary-caption">fully paid, waiting for ISF</p>
+                </div>
+              </div>
             </div>
-            <div class="col-6 col-sm-4 col-lg-2">
-              <label class="visually-hidden" for="parcelFilter">Parcel status</label>
-              <select class="form-select" id="parcelFilter"></select>
+            <div class="col-12 col-md-6 col-lg-3">
+              <div class="card-soft summary-card" id="cardNextDop" style="--accent:#FF428A;">
+                <div class="summary-body">
+                  <p class="summary-label">Next DoP</p>
+                  <p class="summary-value" id="nextDopValue">—</p>
+                  <p class="summary-caption" id="nextDopCaption">No deadline set</p>
+                </div>
+              </div>
             </div>
-            <div class="col-12 col-lg-2 d-grid">
-              <button type="button" class="btn btn-light-soft" id="resetFilters">
-                <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Reset
-              </button>
-            </div>
-          </div>
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
-            <p class="result-meta mb-0" id="resultMeta" aria-live="polite"></p>
-            <div class="d-flex gap-3">
-              <button type="button" class="link-btn" id="expandAll">Expand all</button>
-              <button type="button" class="link-btn" id="collapseAll">Collapse all</button>
-            </div>
-          </div>
-        </section>
+          </section>
 
-        <div id="batchList"></div>
+          <section class="card-soft filter-bar mb-4" aria-label="Search and filters">
+            <div class="row g-2 align-items-center">
+              <div class="col-12 col-lg-4">
+                <label class="visually-hidden" for="searchInput">Search</label>
+                <div id="filterSticky" role="region" aria-label="Search and filters">
+                  <div class="input-group search-group">
+                    <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+                    <input type="search" class="form-control" id="searchInput" placeholder="Search name, item, or description" autocomplete="off">
+                  </div>
+                </div>
+              </div>
+              <div class="col-12 col-sm-4 col-lg-2">
+                <label class="visually-hidden" for="batchFilter">Order Code</label>
+                <select class="form-select" id="batchFilter"></select>
+              </div>
+              <div class="col-6 col-sm-4 col-lg-2">
+                <label class="visually-hidden" for="paymentFilter">Payment status</label>
+                <select class="form-select" id="paymentFilter"></select>
+              </div>
+              <div class="col-6 col-sm-4 col-lg-2">
+                <label class="visually-hidden" for="parcelFilter">Parcel status</label>
+                <select class="form-select" id="parcelFilter"></select>
+              </div>
+              <div class="col-12 col-lg-2 d-grid">
+                <button type="button" class="btn btn-light-soft" id="resetFilters">
+                  <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Reset
+                </button>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+              <p class="result-meta mb-0" id="resultMeta" aria-live="polite"></p>
+              <div class="d-flex gap-3">
+                <button type="button" class="link-btn" id="expandAll">Expand all</button>
+                <button type="button" class="link-btn" id="collapseAll">Collapse all</button>
+              </div>
+            </div>
+          </section>
 
-        <div class="card-soft empty-state d-none" id="emptyState">
-          <div class="empty-icon" aria-hidden="true"><i class="bi bi-search"></i></div>
-          <h2 class="h5 fw-semibold">No matching entries</h2>
-          <p class="text-muted mb-3">Try a different search or clear your filters.</p>
-          <button type="button" class="btn btn-soft" id="emptyReset">Reset filters</button>
+          <div id="batchList"></div>
+
+          <div class="card-soft empty-state d-none" id="emptyState">
+            <div class="empty-icon" aria-hidden="true"><i class="bi bi-search"></i></div>
+            <h2 class="h5 fw-semibold">No matching entries</h2>
+            <p class="text-muted mb-3">Try a different search or clear your filters.</p>
+            <button type="button" class="btn btn-soft" id="emptyReset">Reset filters</button>
+          </div>
+        </div>
+
+        <div id="masterlistSkeleton" class="d-none" aria-hidden="true"></div>
+
+        <div id="masterlistError" role="alert" class="d-none" aria-live="polite">
+          <div class="card-soft error-card">
+            <p>Couldn't load your data.</p>
+            <button type="button" id="masterlistRetry" class="btn btn-primary">Retry</button>
+          </div>
         </div>
       </main>
     </div>

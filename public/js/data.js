@@ -436,8 +436,9 @@ Please send your proof of payment in your ticket. Thank you!`;
 
   /* Readiness: SparkzStore.ready resolves after the initial server load. Until
      then the store is empty by design — no page may read it. */
-  let readyResolve;
-  const ready = new Promise((resolve) => { readyResolve = resolve; });
+  let readyResolve, readyReject;
+  let ready = new Promise((resolve, reject) => { readyResolve = resolve; readyReject = reject; });
+  ready.catch(() => {});
   const whenReady = (fn) => ready.then(fn);
 
   /* Persist machinery: debounced PUT, one request in flight, retry with backoff. */
@@ -469,7 +470,7 @@ Please send your proof of payment in your ticket. Thank you!`;
     try {
       const res = await fetch('/api/state', { credentials: 'same-origin' });
       if (res.status === 401) { location.href = '/login'; return; }
-      if (!res.ok) { showServerUnavailable(); return; }
+      if (!res.ok) { readyReject(new Error(`HTTP ${res.status}`)); return; }
       const body = await res.json();
       revision = Number.isInteger(body.revision) && body.revision >= 0 ? body.revision : 0;
       if (body.state) {
@@ -501,9 +502,15 @@ Please send your proof of payment in your ticket. Thank you!`;
         });
       }
       readyResolve();
-    } catch {
-      showServerUnavailable();
+    } catch (err) {
+      readyReject(err);
     }
+  }
+
+  function reload() {
+    ready = new Promise((resolve, reject) => { readyResolve = resolve; readyReject = reject; });
+    load();
+    return ready;
   }
 
   load(); // kick off the initial load (async; ready resolves when it finishes)
@@ -1471,7 +1478,9 @@ const getBuyerFee = (entry) => {
     exportBackup,
     importBackup,
     reset,
-    ready,
+    get ready() { return ready; },
+    reload,
+    showServerUnavailable,
     whenReady,
   };
 })();

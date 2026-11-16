@@ -1,6 +1,5 @@
 /* Sparkz Hub — Add Orders page */
 document.addEventListener('DOMContentLoaded', async () => {
-  await SparkzStore.ready;
   const { formatPeso, escapeHtml, paymentBadge, fillSelect, showToast, ProductEditor, formatDate } = Sparkz;
 
   const form = document.getElementById('orderForm');
@@ -19,8 +18,62 @@ document.addEventListener('DOMContentLoaded', async () => {
   const orderMeta = document.getElementById('orderMeta');
   const noParcelState = document.getElementById('noParcelState');
 
-  const requested = new URLSearchParams(window.location.search).get('batch');
-  if (requested) SparkzStore.setCurrentBatch(requested);
+  const banner = document.getElementById('addOrdersBanner');
+  const skeleton = document.getElementById('addOrdersSkeleton');
+  const errorEl = document.getElementById('addOrdersError');
+  const retryBtn = document.getElementById('addOrdersRetry');
+
+  const SKELETON = `<div class="sk-card" style="min-height:420px;">
+  <div style="display:flex;align-items:flex-start;gap:0.5rem;padding:0.75rem 1rem;">
+    <div class="sk" style="width:56px;height:56px;border-radius:8px;"></div>
+    <div style="flex:1;min-width:0;">
+      <div class="sk" style="width:60px;height:16px;"></div>
+      <div class="sk" style="width:150px;height:14px;margin-top:0.25rem;"></div>
+      <div class="sk" style="width:200px;height:12px;margin-top:0.2rem;"></div>
+    </div>
+    <div class="sk" style="width:150px;height:36px;border-radius:6px;"></div>
+  </div>
+  <div style="height:1px;background:var(--sz-border);margin:0.75rem 1rem;"></div>
+  <div style="padding:0 1rem;">
+    <div style="display:flex;gap:0.5rem;margin-bottom:0.5rem;">
+      <div class="sk" style="flex:1;height:46px;border-radius:12px;"></div>
+      <div class="sk" style="flex:1;height:46px;border-radius:12px;"></div>
+      <div class="sk" style="width:150px;height:46px;border-radius:12px;"></div>
+    </div>
+    <div style="display:flex;gap:0.5rem;">
+      <div class="sk" style="flex:1;height:46px;border-radius:12px;"></div>
+      <div class="sk" style="flex:1;height:46px;border-radius:12px;"></div>
+      <div class="sk" style="width:150px;height:46px;border-radius:12px;"></div>
+    </div>
+  </div>
+</div>`;
+
+  const skel = Sparkz.skeletonLoader({
+    container: skeleton,
+    skeleton: SKELETON,
+    onReady() {
+      banner.classList.remove('d-none');
+      banner.setAttribute('aria-busy', 'false');
+    },
+    onError() {
+      errorEl.classList.remove('d-none');
+      banner.setAttribute('aria-busy', 'false');
+    },
+  });
+  skel.start();
+
+  form.querySelectorAll('input, select, textarea, button').forEach((control) => {
+    control.disabled = true;
+  });
+  if (noParcelState) noParcelState.classList.add('d-none');
+
+  let readyOk = false;
+  try {
+    await SparkzStore.ready;
+    readyOk = true;
+  } catch {
+    // load failed
+  }
 
   let itemCount = 1;
   const editor = new ProductEditor(document.getElementById('products'), {
@@ -97,10 +150,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     editor.setItems([]);
   }
 
-  fillSelect(paymentStatus, SparkzStore.PAYMENT_STATUSES, { selected: 'Pending' });
-  fillSelect(parcelStatusSelect, SparkzStore.PARCEL_STATUSES);
-  editor.setItems([]);
-  renderBatch();
+  let initialized = false;
+  function initWithData() {
+    if (initialized) return;
+    initialized = true;
+    const requested = new URLSearchParams(window.location.search).get('batch');
+    if (requested) SparkzStore.setCurrentBatch(requested);
+    fillSelect(paymentStatus, SparkzStore.PAYMENT_STATUSES, { selected: 'Pending' });
+    fillSelect(parcelStatusSelect, SparkzStore.PARCEL_STATUSES);
+    editor.setItems([]);
+    renderPrefixSelect();
+    renderBatch();
+  }
 
   document.getElementById('addItemBtn').addEventListener('click', () => editor.add());
 
@@ -130,8 +191,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   function hideNewBatchBanner() {
     newBatchBanner.classList.add('d-none');
   }
-
-  renderPrefixSelect();
 
   document.getElementById('newBatchBtn').addEventListener('click', () => {
     const code = SparkzStore.createBatch(prefixSelect.value);
@@ -297,4 +356,40 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderBatch();
     username.focus();
   });
+
+  retryBtn.addEventListener('click', () => {
+    errorEl.classList.add('d-none');
+    banner.setAttribute('aria-busy', 'true');
+    form.querySelectorAll('input, select, textarea, button').forEach((control) => {
+      control.disabled = true;
+    });
+    if (noParcelState) noParcelState.classList.add('d-none');
+    const r = Sparkz.skeletonLoader({
+      container: skeleton,
+      skeleton: SKELETON,
+      onReady() {
+        banner.classList.remove('d-none');
+        banner.setAttribute('aria-busy', 'false');
+        initWithData();
+      },
+      onError() {
+        errorEl.classList.remove('d-none');
+        banner.setAttribute('aria-busy', 'false');
+      },
+    });
+    r.start();
+    SparkzStore.reload().then(() => r.ready()).catch(() => r.fail());
+  });
+
+  if (readyOk) {
+    try {
+      initWithData();
+      skel.ready();
+    } catch (err) {
+      console.error('initWithData failed:', err);
+      skel.fail();
+    }
+  } else {
+    skel.fail();
+  }
 });
