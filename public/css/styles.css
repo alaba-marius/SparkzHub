@@ -834,6 +834,49 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
   text-decoration: underline;
 }
 
+/* ---------- Sticky filter bar (Masterlist) ---------- */
+/* Desktop: the whole card floats at the top of the content area while scrolling.
+   z-index sits above parcel rows but below modals, toasts and the pay popover. */
+@media (min-width: 992px) {
+  .filter-bar {
+    position: sticky;
+    top: 0.75rem;
+    z-index: 100;
+    background: var(--sz-surface);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  }
+}
+/* Below 992px the card wrapper drops out of the box tree (display: contents),
+   so #filterSticky’s containing block is the tall content area instead of the
+   scrolling card — only the search row sticks, pinned just under the mobile
+   topbar (offset measured in masterlist.js, synced on resize/load). The
+   remaining rows stack full-width as card rows. Desktop (≥992px) is untouched:
+   the whole card still sticks at top: 0.75rem. */
+@media (max-width: 991.98px) {
+  .filter-bar { display: contents; }
+  .filter-bar .row { display: contents; }
+  .filter-bar .row > .col-12.col-lg-4:first-child { display: contents; }
+  #filterSticky {
+    position: sticky;
+    width: 100%;
+    z-index: 100;
+    background: var(--sz-surface);
+    border: 1px solid var(--sz-border);
+    border-radius: var(--sz-radius);
+    padding: 1rem;
+    margin-bottom: 0.5rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    box-sizing: border-box;
+  }
+  .filter-bar .row > :not(:first-child) {
+    width: 100%;
+    background: var(--sz-surface);
+    border: 1px solid var(--sz-border);
+    border-radius: var(--sz-radius-sm);
+    margin-bottom: 0.5rem;
+  }
+}
+
 /* Breadcrumb “Back to Masterlist” link: brand link token (#0A5C82) + hover state */
 nav[aria-label="Breadcrumb"] a {
   color: var(--bs-link-color);
@@ -1435,6 +1478,114 @@ nav[aria-label="Breadcrumb"] a:hover {
   color: var(--sz-muted);
   white-space: pre-line;
   margin-top: 0.25rem;
+}
+
+/* ---------- Parcel card header: stacked layout on phones (<576px) ---------- */
+/* Row 1: chevron, box icon, parcel code (no wrap) + Add buyer icon button far right.
+   Row 2: "N buyer entries · N items" one line, then the description full width wrapping.
+   Row 3: Paid / Pending / Parcel total counts on one line.
+   Row 4: parcel status select at full card width.
+   Desktop/tablet (>=576px) keeps the original single-row header via order below. */
+@media (max-width: 575.98px) {
+  .batch-header {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .batch-toggle {
+    order: 1;
+    flex: 0 0 auto;
+    max-width: 64%;
+    min-width: 0;
+  }
+  .batch-code {
+    white-space: nowrap;
+  }
+  .header-add-buyer {
+    order: 2;
+    margin-left: auto;
+    flex-shrink: 0;
+  }
+  .batch-meta {
+    order: 3;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .batch-desc {
+    order: 4;
+    flex: 1 1 auto;
+    min-width: 0;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+  .batch-stats {
+    order: 5;
+    display: flex !important;
+    gap: 0.75rem;
+    width: 100%;
+    margin-right: 0;
+  }
+  select[data-action="set-parcel-status"] {
+    order: 6;
+    width: 100% !important;
+    max-width: none;
+  }
+}
+
+/* Desktop/tablet (>=576px): header as a grid — info column (code, meta, description)
+   stacked on the left, controls (stats, status select, Add buyer) on the right.
+   Restores the pre-refactor look: code on top, meta then description beneath it,
+   controls vertically centered spanning all rows. Stats keep their existing
+   responsiveness (hidden 576-767px, shown from 768px). */
+@media (min-width: 576px) {
+  .batch-header {
+    display: grid;
+    grid-template-columns: 1fr auto auto auto;
+    grid-template-rows: auto auto auto;
+    gap: 0.25rem 0.75rem;
+    align-items: start;
+  }
+  .batch-toggle {
+    grid-column: 1;
+    grid-row: 1;
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+  .batch-meta {
+    grid-column: 1;
+    grid-row: 2;
+    /* lines up under the code: toggle padding-left + chevron + gap + icon + gap */
+    margin-left: calc(0.25rem + 1rem + 0.75rem + 32px + 0.75rem);
+    white-space: nowrap;
+  }
+  .batch-desc {
+    grid-column: 1;
+    grid-row: 3;
+    margin-left: calc(0.25rem + 1rem + 0.75rem + 32px + 0.75rem);
+    display: block;
+    white-space: pre-line;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+  }
+  .batch-stats {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    align-self: center;
+    margin-right: 0;
+  }
+  select[data-action="set-parcel-status"] {
+    grid-column: 3;
+    grid-row: 1 / -1;
+    align-self: center;
+    width: 170px;
+    max-width: 170px;
+  }
+  .header-add-buyer {
+    grid-column: 4;
+    grid-row: 1 / -1;
+    align-self: center;
+    margin-left: 0;
+  }
 }
 
 /* ---------- Form sections ---------- */

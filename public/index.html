@@ -74,9 +74,11 @@
           <div class="row g-2 align-items-center">
             <div class="col-12 col-lg-4">
               <label class="visually-hidden" for="searchInput">Search</label>
-              <div class="input-group search-group">
-                <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
-                <input type="search" class="form-control" id="searchInput" placeholder="Search username, item, or order code" autocomplete="off">
+              <div id="filterSticky" role="region" aria-label="Search and filters">
+                <div class="input-group search-group">
+                  <span class="input-group-text"><i class="bi bi-search" aria-hidden="true"></i></span>
+                  <input type="search" class="form-control" id="searchInput" placeholder="Search name, item, or description" autocomplete="off">
+                </div>
               </div>
             </div>
             <div class="col-12 col-sm-4 col-lg-2">

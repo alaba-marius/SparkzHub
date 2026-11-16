@@ -54,12 +54,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   const filtersActive = () =>
     Boolean(el.search.value.trim() || el.batchFilter.value || el.paymentFilter.value || el.parcelFilter.value);
 
+  /* Batch codes whose description matches the search text. Every buyer of such
+     a parcel shows, not just the entries whose own fields match the text.
+     Same normalisation as the search itself: lowercase, trimmed, leading @ stripped. */
+  let descMatchedCodes = new Set();
+
   function matches(entry) {
     const q = el.search.value.trim().toLowerCase().replace(/^@/, '');
     if (el.batchFilter.value && groupOfCode(entry.orderCode) !== el.batchFilter.value) return false;
     if (el.paymentFilter.value && entry.paymentStatus !== el.paymentFilter.value) return false;
     if (el.parcelFilter.value && SparkzStore.getParcelStatus(entry) !== el.parcelFilter.value) return false;
     if (!q) return true;
+    if (descMatchedCodes.has(entry.orderCode)) return true;
     return (
       entry.username.toLowerCase().includes(q) ||
       entry.orderCode.toLowerCase().includes(q) ||
@@ -256,12 +262,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             aria-expanded="${isOpen}" aria-controls="${collapseId}" data-code="${escapeHtml(code)}">
             <i class="bi bi-chevron-right chevron" aria-hidden="true"></i>
             <span class="batch-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
-            <span class="batch-title">
-              <span class="batch-code">${escapeHtml(code)}</span>
-              <span class="batch-meta">${postLinkLink}${buyersLabel} · ${items} item${items === 1 ? '' : 's'}${matchLabel}${dop ? ` · DoP ${formatDate(dop)}${overdue ? ' <span class="status-badge batch-overdue">Overdue</span>' : ''}` : ''}</span>
-              ${description ? `<span class="batch-desc" title="${escapeHtml(description)}">${escapeHtml(description)}</span>` : ''}
-            </span>
+            <span class="batch-code">${escapeHtml(code)}</span>
           </button>
+          <a class="btn btn-sm btn-soft flex-shrink-0 header-add-buyer" href="add-orders.html?batch=${encodeURIComponent(code)}" title="Add a buyer (pahabol) to ${escapeHtml(code)}">
+            <i class="bi bi-person-plus" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Add buyer</span>
+          </a>
+          <span class="batch-meta">${postLinkLink}${buyersLabel} · ${items} item${items === 1 ? '' : 's'}${matchLabel}${dop ? ` · DoP ${formatDate(dop)}${overdue ? ' <span class="status-badge batch-overdue">Overdue</span>' : ''}` : ''}</span>
+          ${description ? `<span class="batch-desc" title="${escapeHtml(description)}">${escapeHtml(description)}</span>` : ''}
           <div class="batch-stats d-none d-md-flex">
             <span class="mini-stat"><span class="mini-stat-label">Paid</span><span class="mini-stat-value is-paid">${paid}</span></span>
             <span class="mini-stat"><span class="mini-stat-label">Pending</span><span class="mini-stat-value is-pending">${pending}</span></span>
@@ -270,9 +277,6 @@ document.addEventListener('DOMContentLoaded', async () => {
           <select class="form-select form-select-sm flex-shrink-0" style="width: 170px" data-action="set-parcel-status" data-code="${escapeHtml(code)}" aria-label="Parcel status for ${escapeHtml(code)}">
             ${SparkzStore.PARCEL_STATUSES.map((s) => `<option value="${escapeHtml(s)}"${s === parcelStatus ? ' selected' : ''}>${escapeHtml(s)}</option>`).join('')}
           </select>
-          <a class="btn btn-sm btn-soft flex-shrink-0" href="add-orders.html?batch=${encodeURIComponent(code)}" title="Add a buyer (pahabol) to ${escapeHtml(code)}">
-            <i class="bi bi-person-plus" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Add buyer</span>
-          </a>
         </div>
         <div class="collapse${isOpen ? ' show' : ''}" id="${collapseId}" data-code="${escapeHtml(code)}">${body}</div>
       </section>`;
@@ -282,6 +286,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const entries = SparkzStore.getEntries();
     const batches = SparkzStore.getBatches();
     renderSummary(entries);
+
+    const searchText = el.search.value.trim().toLowerCase().replace(/^@/, '');
+    descMatchedCodes = new Set(
+      batches.filter((b) => b.description && b.description.toLowerCase().includes(searchText)).map((b) => b.code),
+    );
 
     const filtered = entries.filter(matches);
     const active = filtersActive();
@@ -512,6 +521,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     searchTimer = setTimeout(render, 120);
   });
   [el.batchFilter, el.paymentFilter, el.parcelFilter].forEach((s) => s.addEventListener('change', render));
+
+  /* Below 992px only the search row sticks, so pin it just under the mobile
+     topbar's actual height instead of hard-coding a guess. */
+  const topbar = document.getElementById('topbar');
+  const filterSticky = document.getElementById('filterSticky');
+  function syncStickyTop() {
+    if (topbar && filterSticky) filterSticky.style.top = `${Math.round(topbar.getBoundingClientRect().height)}px`;
+  }
+  syncStickyTop();
+  window.addEventListener('resize', syncStickyTop);
+  window.addEventListener('load', syncStickyTop);
 
   function resetFilters() {
     el.search.value = '';
