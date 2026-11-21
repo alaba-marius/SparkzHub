@@ -2660,6 +2660,8 @@ button.toast-action {
   min-width: 0;
   margin: 0;
   font-size: 0.875rem;
+  table-layout: fixed;
+  width: 100%;
 }
 .isf-public-breakdown-table thead th {
   font-size: 0.7rem;
@@ -2669,6 +2671,14 @@ button.toast-action {
   border-bottom: 1px solid var(--sz-border);
   padding: 0.75rem 1rem;
   white-space: nowrap;
+}
+.isf-public-breakdown-table td {
+  vertical-align: top;
+}
+.isf-public-breakdown-table td.text-start {
+  /* Long claimer names and item lists (incl. markup shown as plain text)
+     wrap inside their fixed column instead of overflowing it. */
+  overflow-wrap: anywhere;
 }
 .isf-public-banner {
   width: 100%;

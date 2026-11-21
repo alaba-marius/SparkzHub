@@ -339,6 +339,17 @@
 
       const table = document.createElement('table');
       table.className = 'table table-sz isf-public-breakdown-table';
+
+      /* One fixed column layout for every parcel: headers and cells share the
+         colgroup widths, so columns line up within a parcel and across parcels. */
+      const colgroup = document.createElement('colgroup');
+      [20, 44, 10, 26].forEach((pct) => {
+        const col = document.createElement('col');
+        col.style.width = `${pct}%`;
+        colgroup.appendChild(col);
+      });
+      table.appendChild(colgroup);
+
       const thead = document.createElement('thead');
       const trHead = document.createElement('tr');
       ['Claimer', 'Items', 'Qty', 'ISF Total'].forEach((text, i) => {
@@ -353,34 +364,37 @@
 
       const tbody = document.createElement('tbody');
       visible.forEach((claimer) => {
-        claimer.items.forEach((itemName, ii) => {
-          const tr = document.createElement('tr');
-          if (ii === 0) {
-            const tdClaimer = el('td');
-            tdClaimer.rowSpan = claimer.items.length;
-            tdClaimer.className = 'text-start fw-semibold';
-            tdClaimer.textContent = claimer.username;
-            tr.appendChild(tdClaimer);
+        /* One row per claimer: item names stack inside the Items cell, Qty and
+           ISF Total sit on the same row. User data goes into text nodes only. */
+        const tr = document.createElement('tr');
 
-            const tdQty = el('td');
-            tdQty.rowSpan = claimer.items.length;
-            tdQty.className = 'text-end';
-            tdQty.textContent = String(claimer.qty);
-            tr.appendChild(tdQty);
+        const tdClaimer = el('td');
+        tdClaimer.className = 'text-start fw-semibold';
+        tdClaimer.textContent = claimer.username;
+        tr.appendChild(tdClaimer);
 
-            const tdTot = el('td');
-            tdTot.rowSpan = claimer.items.length;
-            tdTot.className = 'text-end';
-            tdTot.textContent = claimer.isfTotal === null ? 'TBA' : money(claimer.isfTotal);
-            tr.appendChild(tdTot);
-          }
-          const tdItem = el('td');
-          tdItem.textContent = itemName;
-          tr.appendChild(tdItem);
-
-          if (search) tr.classList.add('isf-public-search-match');
-          tbody.appendChild(tr);
+        const tdItem = el('td');
+        tdItem.className = 'text-start';
+        const itemLines = document.createElement('div');
+        claimer.items.forEach((itemName, i) => {
+          if (i) itemLines.appendChild(document.createElement('br'));
+          itemLines.appendChild(document.createTextNode(String(itemName)));
         });
+        tdItem.appendChild(itemLines);
+        tr.appendChild(tdItem);
+
+        const tdQty = el('td');
+        tdQty.className = 'text-end';
+        tdQty.textContent = String(claimer.qty);
+        tr.appendChild(tdQty);
+
+        const tdTot = el('td');
+        tdTot.className = 'text-end';
+        tdTot.textContent = claimer.isfTotal === null ? 'TBA' : money(claimer.isfTotal);
+        tr.appendChild(tdTot);
+
+        if (search) tr.classList.add('isf-public-search-match');
+        tbody.appendChild(tr);
       });
       table.appendChild(tbody);
       rowWrap.appendChild(table);
