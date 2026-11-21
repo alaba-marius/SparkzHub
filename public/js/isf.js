@@ -51,6 +51,18 @@ document.addEventListener('DOMContentLoaded', async () => {
   const confirmEl = document.getElementById('isfConfirmModal');
   const confirmModal = new bootstrap.Modal(confirmEl);
   const confirmBtn = document.getElementById('isfConfirmAction');
+  let confirmAction = null; // 'delete' | 'regenerate'
+
+  const shareBtn = document.getElementById('isfShare');
+  const shareModalEl = document.getElementById('isfShareModal');
+  const shareModal = new bootstrap.Modal(shareModalEl);
+  const shareToggle = document.getElementById('isfShareToggle');
+  const shareLinkGroup = document.getElementById('isfShareLinkGroup');
+  const shareOff = document.getElementById('isfShareOff');
+  const shareLink = document.getElementById('isfShareLink');
+  const shareCopy = document.getElementById('isfShareCopy');
+  const shareOpen = document.getElementById('isfShareOpen');
+  const shareRegen = document.getElementById('isfShareRegen');
 
   const fileInput = document.createElement('input');
   fileInput.type = 'file';
@@ -279,6 +291,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       menuBtn.classList.add('d-none');
       sheetSelect.classList.add('d-none');
       newSheetBtn.classList.add('d-none');
+      shareBtn.classList.add('d-none');
       document.getElementById('isfPhotosSection').innerHTML = '';
       return;
     }
@@ -289,6 +302,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     menuBtn.classList.remove('d-none');
     sheetSelect.classList.remove('d-none');
     newSheetBtn.classList.remove('d-none');
+    shareBtn.classList.remove('d-none');
 
     const sheet = findSheet(activeId);
     sheetTitleEl.textContent = sheet.title;
@@ -461,10 +475,75 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   confirmBtn.addEventListener('click', () => {
     confirmModal.hide();
+    const action = confirmAction;
+    confirmAction = null;
     if (!activeId) return;
+    if (action === 'regenerate') {
+      const sheet = findSheet(activeId);
+      if (!sheet) return;
+      SparkzStore.regenerateIsfShareToken(sheet.id);
+      showToast('Link regenerated.');
+      /* regenerateIsfShareToken mutates the store; reload the sheets cache so
+         openShare() shows the new link immediately. */
+      loadSheets();
+      if (shareModalEl.classList.contains('show')) openShare();
+      return;
+    }
     SparkzStore.deleteIsfSheet(activeId);
     showToast('ISF sheet deleted.');
     render();
+  });
+
+  /* ---------- share (public read-only link) ---------- */
+
+  const openShare = () => {
+    const sheet = findSheet(activeId);
+    if (!sheet) return;
+    const enabled = Boolean(sheet.shareEnabled);
+    shareToggle.checked = enabled;
+    shareLinkGroup.classList.toggle('d-none', !enabled);
+    shareOff.classList.toggle('d-none', enabled);
+    shareLink.value = enabled ? `${window.location.origin}/isf/${sheet.shareToken}` : '';
+    shareModal.show();
+  };
+
+  shareBtn.addEventListener('click', openShare);
+
+  shareToggle.addEventListener('change', () => {
+    const sheet = findSheet(activeId);
+    if (!sheet) return;
+    if (!SparkzStore.setIsfSharing(activeId, shareToggle.checked)) {
+      shareToggle.checked = !shareToggle.checked;
+      return;
+    }
+    showToast(shareToggle.checked ? 'Sharing enabled — link is live.' : 'Sharing disabled.');
+    /* setIsfSharing mutates the store; the local `sheets` clone is stale, so
+       reload it before openShare() reads shareEnabled / shareToken. */
+    loadSheets();
+    openShare();
+  });
+
+  shareCopy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(shareLink.value);
+      shareCopy.textContent = 'Copied!';
+      showToast('Link copied.');
+      setTimeout(() => { shareCopy.textContent = 'Copy'; }, 1500);
+    } catch {
+      showToast("Couldn't copy the link.", { variant: 'danger' });
+    }
+  });
+
+  shareOpen.addEventListener('click', () => {
+    if (!shareLink.value) return;
+    window.open(shareLink.value, '_blank', 'noopener');
+  });
+
+  shareRegen.addEventListener('click', () => {
+    shareModal.hide();
+    document.getElementById('isfConfirmBody').textContent = 'Regenerate the share link? The old link will stop working.';
+    confirmAction = 'regenerate';
+    confirmModal.show();
   });
 
   menuList.addEventListener('click', (event) => {

@@ -743,125 +743,14 @@ const getBuyerFee = (entry) => {
 
 /* ---------- ISF sheets ---------- */
 
-  /* Pure calculation: no storage access, no DOM. Uses the sheet's own rates
-     (sheet.rates, keyed by ISF type id). For each buyer with at least one
-     non-cancelled entry in the sheet's parcels, builds one row: a qty column
-     and a total column per item type that actually appears in those entries,
-     ordered by getIsfTypes() and honoring qty overrides keyed by type id.
-     total = qty × rate, or '—' when the type has no rate. Keeps the Remarks,
-     Status and row-total columns. */
+  /* Pure calculation delegated to the shared module (public/js/isf-calc.js),
+     which the worker also uses so public share links render identical totals.
+     isf-calc.js sets window.SparkzIsfCalc before data.js is used on every page
+     that loads it. */
   function computeIsfSheet(sheet, entries) {
-    const types = (state.settings.isfTypes || []).filter((type) =>
-      entries.some(
-        (e) =>
-          e.paymentStatus !== 'Cancelled' &&
-          sheet && sheet.parcelCodes && sheet.parcelCodes.includes(e.orderCode) &&
-          e.items.some((i) => i.isfType === type.id),
-      ),
-    );
-    const rates = (sheet && sheet.rates) || {};
-
-    const byUser = new Map();
-    entries.forEach((e) => {
-      if (e.paymentStatus === 'Cancelled') return;
-      if (!sheet || !(sheet.parcelCodes || []).includes(e.orderCode)) return;
-      const key = normalizeUsername(e.username);
-      let group = byUser.get(key);
-      if (!group) {
-        group = { username: e.username, entries: [] };
-        byUser.set(key, group);
-      }
-      group.entries.push(e);
-    });
-
-    const rows = [];
-    const byType = {};
-    types.forEach((type) => { byType[type.id] = { qty: 0, boxTotal: 0 }; });
-
-    let grandTotal = 0;
-    let paidTotal = 0;
-
-    byUser.forEach((group, key) => {
-      const persisted = (sheet && sheet.rows && sheet.rows[key]) || {};
-      const overrides = persisted.qtyOverrides || {};
-      const rateRows = [];
-      let rateSubtotal = 0;
-
-      types.forEach((type) => {
-        const rateValue = rates[type.id];
-        const hasRate = typeof rateValue === 'number';
-        let qty = 0;
-        let overridden = false;
-
-        if (Object.prototype.hasOwnProperty.call(overrides, type.id)) {
-          const v = Number(overrides[type.id]);
-          if (Number.isFinite(v) && v >= 0) {
-            qty = v;
-            overridden = true;
-          }
-        }
-        if (!overridden) {
-          qty = group.entries.reduce(
-            (sum, e) =>
-              sum +
-              e.items
-                .filter((i) => i.isfType === type.id)
-                .reduce((s, i) => s + (Number(i.qty || 0)), 0),
-            0,
-          );
-        }
-
-        const boxTotal = hasRate ? round2(qty * Number(rateValue)) : null;
-        if (boxTotal !== null) {
-          rateSubtotal += boxTotal;
-          byType[type.id].boxTotal += boxTotal;
-        }
-        byType[type.id].qty += qty;
-
-        rateRows.push({ type: type.id, label: type.label, qty, boxTotal, overridden });
-      });
-
-      const remarks = String(persisted.remarks || '');
-      const status = persisted.status || 'Pending';
-      const total = round2(rateSubtotal);
-
-      grandTotal += total;
-      if (status === 'Paid') paidTotal += total;
-
-      rows.push({
-        key,
-        username: group.username,
-        rates: rateRows,
-        remarks,
-        status,
-        rateSubtotal: round2(rateSubtotal),
-        total,
-      });
-    });
-
-    rows.sort((a, b) => a.username.toLowerCase().localeCompare(b.username.toLowerCase(), undefined, { sensitivity: 'base' }));
-
-    const missingRates = types
-      .filter((type) => byType[type.id].qty > 0 && typeof rates[type.id] !== 'number')
-      .map((type) => ({ label: type.label, qty: Math.round(byType[type.id].qty) }));
-
-    Object.values(byType).forEach((t) => {
-      t.qty = Math.round(t.qty);
-      t.boxTotal = round2(t.boxTotal);
-    });
-
-    return {
-      types,
-      rows,
-      totals: {
-        byType,
-        grandTotal: round2(grandTotal),
-        paidTotal: round2(paidTotal),
-        outstanding: round2(grandTotal - paidTotal),
-        buyerCount: rows.length,
-        missingRates,
-      },
-    };
+    const calc = typeof window !== 'undefined' ? window.SparkzIsfCalc : null;
+    if (!calc) throw new Error('isf-calc.js must be loaded before data.js');
+    return calc.computeIsfView(sheet, entries, state.settings.isfTypes || []);
   }
 
   /* ---------- Managed ISF types ---------- */
@@ -1029,6 +918,7 @@ const getBuyerFee = (entry) => {
       snapshot: null,
       rows: {},
       rates: sheetRates,
+      shareEnabled: false,
     };
     state.isfSheets.unshift(sheet); // newest first
     persist();
@@ -1109,6 +999,39 @@ const getBuyerFee = (entry) => {
     sheet.locked = false;
     persist();
     return true;
+  }
+
+  /* 16 random bytes, base64url without padding -> 22 chars. */
+  function makeShareToken() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  /* Turn sharing on/off for a sheet. The token is created on first enable and
+     kept across toggles so the same link keeps working. Returns { shareEnabled, shareToken } or null. */
+  function setIsfSharing(sheetId, enabled) {
+    const sheet = state.isfSheets.find((s) => s.id === sheetId);
+    if (!sheet) return null;
+    if (enabled) {
+      if (!sheet.shareToken) sheet.shareToken = makeShareToken();
+      sheet.shareEnabled = true;
+    } else {
+      sheet.shareEnabled = false;
+    }
+    persist();
+    return { shareEnabled: sheet.shareEnabled, shareToken: sheet.shareToken };
+  }
+
+  /* New token; any previously handed-out link stops working. Sharing stays on.
+     Returns { shareEnabled, shareToken } or null. */
+  function regenerateIsfShareToken(sheetId) {
+    const sheet = state.isfSheets.find((s) => s.id === sheetId);
+    if (!sheet) return null;
+    sheet.shareToken = makeShareToken();
+    sheet.shareEnabled = true;
+    persist();
+    return { shareEnabled: sheet.shareEnabled, shareToken: sheet.shareToken };
   }
 
   /* Parcels (batches) that have at least one non-cancelled entry and are not
@@ -1473,6 +1396,8 @@ const getBuyerFee = (entry) => {
     setIsfRate,
     lockIsfSheet,
     unlockIsfSheet,
+    setIsfSharing,
+    regenerateIsfShareToken,
     getUnsheetedParcels,
     getBuyerIsfFee,
     exportBackup,

@@ -8,6 +8,37 @@ const RATE_LIMIT_MAX_FAILURES = 5;
 // does the same PBKDF2 work as a wrong-password failure.
 const DUMMY_SALT_HEX = '00000000000000000000000000000000';
 
+/* Shared ISF calculation (same module the app uses), so public share links
+   render exactly what the ISF page computes. */
+import { computeIsfView } from '../public/js/isf-calc.js';
+
+const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{22,64}$/;
+/* Public read-only ISF routes: 60 requests per minute per IP, per worker
+   instance. Simple in-memory limiter — enough to make probing/scraping costly
+   without any new tables. */
+const PUBLIC_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const PUBLIC_RATE_LIMIT_MAX = 60;
+const publicRateLimit = new Map(); // ip -> { count, resetAt }
+
+function publicRateLimitCheck(ip) {
+  const now = Date.now();
+  if (publicRateLimit.size > 500) {
+    for (const [key, entry] of publicRateLimit) {
+      if (entry.resetAt < now) publicRateLimit.delete(key);
+    }
+  }
+  let entry = publicRateLimit.get(ip);
+  if (!entry || now >= entry.resetAt) {
+    publicRateLimit.set(ip, { count: 1, resetAt: now + PUBLIC_RATE_LIMIT_WINDOW_MS });
+    return { ok: true, retryAfter: 0 };
+  }
+  if (entry.count >= PUBLIC_RATE_LIMIT_MAX) {
+    return { ok: false, retryAfter: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+  }
+  entry.count += 1;
+  return { ok: true, retryAfter: 0 };
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -27,6 +58,10 @@ export default {
     ) {
       return env.ASSETS.fetch(request);
     }
+
+    // Public ISF share page: /isf/<token>. No session required — the page
+    // itself shows a friendly 404 when the token is invalid or sharing is off.
+    if (lower.startsWith('/isf/')) return handlePublicIsfPage(request, env, url);
 
     const session = await getSession(request, env);
 
@@ -65,6 +100,12 @@ async function handleApi(request, env, url, lower) {
     if (request.method === 'GET') return handleMe(request, env);
   } else if (lower === '/api/state') {
     return handleState(request, env);
+  }
+
+  /* Public read-only ISF share routes — no session required. Every lookup
+     failure returns the same generic 404 so nothing can be probed. */
+  if (lower.startsWith('/api/public/')) {
+    return handlePublicApi(request, env, url, lower);
   }
 
   // Every other /api endpoint needs a valid, unexpired session.
@@ -213,7 +254,7 @@ async function handleStateGet(env) {
   if (!row) return json({ revision: 0, state: null });
   return json({
     revision: row.revision,
-    state: JSON.parse(row.state_json),
+    state: JSON.parse(stateJsonText(row.state_json)),
     updated_at: row.updated_at,
     updated_by: row.updated_by,
   });
@@ -372,7 +413,7 @@ async function handleBackupsGet(env, id) {
     app: 'sparkz-hub',
     exportedAt: row.created_at,
     revision: row.revision,
-    state: JSON.parse(row.state_json),
+    state: JSON.parse(stateJsonText(row.state_json)),
   };
   const date = row.created_at.slice(0, 10);
   return new Response(JSON.stringify(body), {
@@ -566,7 +607,8 @@ async function handlePhotoGet(request, env, code) {
 
   let bytes;
   try {
-    bytes = Uint8Array.from(atob(row.data_b64), (c) => c.charCodeAt(0));
+    const b64 = typeof row.data_b64 === 'string' ? row.data_b64 : new TextDecoder().decode(row.data_b64);
+    bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   } catch {
     return json({ error: 'not_found' }, 404);
   }
@@ -624,4 +666,262 @@ function parsePhotoDimension(value) {
   const n = Number(value);
   if (!Number.isInteger(n) || n < 0) return null;
   return n;
+}
+
+const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+
+/* Long month names, uppercase — same formatting the Excel export uses for its
+   DOP row, plus the end-of-day deadline time. */
+const LONG_MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+const dueText = (dop) => {
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dop ?? ''));
+  if (!parts) return null;
+  const y = Number(parts[1]);
+  const m = Number(parts[2]);
+  const d = Number(parts[3]);
+  const date = new Date(Date.UTC(y, m - 1, d));
+  if (
+    !Number.isFinite(date.getTime()) ||
+    date.getUTCFullYear() !== y ||
+    date.getUTCMonth() + 1 !== m ||
+    date.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  return `${LONG_MONTHS[m - 1].toUpperCase()} ${d}, ${y}, 11:59 pm`;
+};
+
+const normalizeUsername = (username) =>
+  String(username ?? '').trim().replace(/^@+/, '').toLowerCase();
+
+/* ---------- Public ISF share routes ---------- */
+
+/* Read the app state document (same source as /api/state) without any session. */
+async function readAppState(env) {
+  const row = await env.DB.prepare('select state_json from app_state where id = 1').first();
+  if (!row) return null;
+  let state;
+  try {
+    state = JSON.parse(stateJsonText(row.state_json));
+  } catch {
+    return null;
+  }
+  return { state };
+}
+
+/* D1 hands TEXT columns back as strings in production Workers, but as a
+   Uint8Array (or array-like) in local miniflare. Normalize before parsing JSON. */
+const stateJsonText = (value) => {
+  if (typeof value === 'string') return value;
+  const bytes = value instanceof Uint8Array ? value : Uint8Array.from(value || []);
+  return new TextDecoder().decode(bytes);
+};
+
+/* Order codes that currently have a photo — one small query, reused for the
+   JSON payload's hasPhoto flags and the photo membership check. */
+async function publicPhotoCodes(env) {
+  const { results } = await env.DB.prepare('select order_code from parcel_photos').all();
+  return new Set((results || []).map((row) => row.order_code));
+}
+
+/* Serves public/isf-public.html for any /isf/<token>. The shell reveals
+   nothing about the token; the page calls the API and shows a friendly 404
+   when the link is invalid or sharing is off. */
+async function handlePublicIsfPage(request, env, url) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const limit = publicRateLimitCheck(ip);
+  if (!limit.ok) {
+    return json({ error: 'too_many_requests' }, 429, { 'retry-after': String(limit.retryAfter) });
+  }
+
+  /* Only /isf/<token> where the token fits the share-token regex serves the
+     shell. /isf/css/x, /isf/anything, /isf/ and any other path get the identical
+     generic 404 so nothing returns the HTML shell. */
+  if (!/^\/isf\/[A-Za-z0-9_-]{22,64}\/?$/.test(url.pathname)) return publicNotFound();
+
+  const res = await env.ASSETS.fetch(new Request(url.origin + '/isf-public.html'));
+  return new Response(res.body, {
+    status: res.status,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'x-robots-tag': 'noindex, nofollow',
+      'cache-control': 'no-store',
+    },
+  });
+}
+
+function publicNotFound() {
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not found · Sparkz Hub</title><style>body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:2rem;color:#24262a;line-height:1.5}h1{font-size:1.5rem;margin-bottom:0.5rem}p{color:#4a4d56}</style></head><body><h1>Not found</h1><p>This link isn&rsquo;t available.</p></body></html>';
+  return new Response(html, {
+    status: 404,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-robots-tag': 'noindex, nofollow',
+    },
+  });
+}
+
+async function handlePublicApi(request, env, url, lower) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const limit = publicRateLimitCheck(ip);
+  if (!limit.ok) {
+    return json({ error: 'too_many_requests' }, 429, { 'retry-after': String(limit.retryAfter) });
+  }
+
+  if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+
+  /* Token is matched against the original-case path: share tokens are
+     case-sensitive (base64url), so lowercasing the path would silently break
+     any token containing uppercase letters. */
+  const match = url.pathname.match(/^\/api\/public\/isf\/([^/]+)(?:\/photo\/([^/]+))?\/?$/);
+  if (!match) return json({ error: 'not_found' }, 404);
+
+  let token;
+  try {
+    token = decodeURIComponent(match[1]);
+  } catch {
+    return json({ error: 'not_found' }, 404);
+  }
+  /* Generic 404 for anything that isn't a valid-looking token, so an attacker
+     cannot distinguish 'invalid format' from 'unknown token' or 'sharing off'. */
+  if (!SHARE_TOKEN_RE.test(token)) return json({ error: 'not_found' }, 404);
+
+  const doc = await readAppState(env);
+  if (!doc) return json({ error: 'not_found' }, 404);
+  const sheet = (doc.state.isfSheets || []).find(
+    (s) => s.shareEnabled === true && s.shareToken === token,
+  );
+  if (!sheet) return json({ error: 'not_found' }, 404);
+
+  const orderCode = match[2];
+  if (orderCode !== undefined) return handlePublicPhoto(env, sheet, orderCode);
+
+  const photoCodes = await publicPhotoCodes(env);
+  return json(buildPublicIsfJson(doc.state, sheet, photoCodes));
+}
+
+/* Serve a parcel photo only when its order code is on this sheet's parcel list.
+   Same generic 404 for every failure. */
+async function handlePublicPhoto(env, sheet, orderCode) {
+  if (!validatePhotoCode(orderCode)) return json({ error: 'not_found' }, 404);
+  if (!sheet || !(sheet.parcelCodes || []).includes(orderCode)) return json({ error: 'not_found' }, 404);
+
+  const row = await env.DB.prepare(
+    'select mime, data_b64 from parcel_photos where order_code = ?'
+  ).bind(orderCode).first();
+  if (!row) return json({ error: 'not_found' }, 404);
+
+  let bytes;
+  try {
+    const b64 = typeof row.data_b64 === 'string' ? row.data_b64 : new TextDecoder().decode(row.data_b64);
+    bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  } catch {
+    return json({ error: 'not_found' }, 404);
+  }
+
+  return new Response(bytes, {
+    status: 200,
+    headers: {
+      'content-type': row.mime,
+      'cache-control': 'private, max-age=300',
+    },
+  });
+}
+
+/* Allowlisted JSON shape for the public ISF endpoint. Nothing else from state
+   is returned. Mirrors computeIsfView so totals match the ISF page exactly. */
+function buildPublicIsfJson(state, sheet, photoCodes) {
+  const entries = (state.entries || []).filter(
+    (e) => e.paymentStatus !== 'Cancelled' && (sheet.parcelCodes || []).includes(e.orderCode),
+  );
+  const isfTypes = (state.settings && state.settings.isfTypes) || [];
+  const view = computeIsfView(sheet, entries, isfTypes);
+  const rates = (sheet && sheet.rates) || {};
+
+  const types = view.types.map((type) => ({ id: type.id, label: type.label }));
+  const rows = view.rows.map((row) => ({
+    username: row.username,
+    perType: row.rates.map((rate) => ({ type: rate.type, qty: rate.qty, total: rate.boxTotal })),
+    remarks: row.remarks,
+    total: row.total,
+    status: row.status,
+  }));
+  const paidCount = view.rows.filter((row) => row.status === 'Paid').length;
+  const totals = {
+    byType: Object.fromEntries(
+      Object.entries(view.totals.byType).map(([id, t]) => [id, { qty: t.qty, total: t.boxTotal }]),
+    ),
+    total: view.totals.grandTotal,
+    paidCount,
+    count: view.totals.buyerCount,
+  };
+  const parcels = (sheet.parcelCodes || []).map((code) => ({
+    code,
+    hasPhoto: photoCodes.has(code),
+    claimers: buildPublicClaimers(code, entries, rates),
+  }));
+  const settings = state.settings || {};
+  const methods = (settings.paymentMethods || [])
+    .filter((m) => m.enabled)
+    .map((m) => ({ name: m.name, accountName: m.accountName, accountNumber: m.accountNumber }));
+  return {
+    title: sheet.title,
+    dop: sheet.dop || null,
+    dueText: sheet.dop ? dueText(sheet.dop) : null,
+    note: String(sheet.note || ''),
+    generatedAt: new Date().toISOString(),
+    parcelCodes: sheet.parcelCodes || [],
+    types,
+    rows,
+    totals,
+    parcels,
+    payment: { methods, instructions: String(settings.paymentInstructions || '') },
+  };
+}
+
+/* One claimer block per parcel, exactly like the Breakdown tab: item names,
+   total qty and ISF total (null when any item's type has no rate). */
+function buildPublicClaimers(code, entries, rates) {
+  const byUser = new Map();
+  entries.forEach((e) => {
+    if (e.orderCode !== code) return;
+    const key = normalizeUsername(e.username);
+    let group = byUser.get(key);
+    if (!group) {
+      group = { username: e.username, items: [], qty: 0 };
+      byUser.set(key, group);
+    }
+    (e.items || []).forEach((item) => {
+      if (!item.name) return;
+      group.items.push({ name: String(item.name), type: item.isfType, qty: Number(item.qty || 0) });
+      group.qty += Number(item.qty || 0);
+    });
+  });
+
+  const claimers = [];
+  byUser.forEach((group) => {
+    let isfTotal = 0;
+    let missing = false;
+    for (const item of group.items) {
+      const rate = rates[item.type];
+      if (typeof rate !== 'number') { missing = true; break; }
+      isfTotal += item.qty * rate;
+    }
+    claimers.push({
+      username: group.username,
+      items: group.items.map((item) => item.name),
+      qty: round2(group.qty),
+      isfTotal: missing ? null : round2(isfTotal),
+    });
+  });
+
+  claimers.sort((a, b) =>
+    a.username.toLowerCase().localeCompare(b.username.toLowerCase(), undefined, { sensitivity: 'base' }),
+  );
+  return claimers;
 }
