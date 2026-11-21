@@ -2416,20 +2416,17 @@ button.toast-action {
   background: rgba(141, 218, 255, 0.10);
 }
 
-/* Product name chip — uniform soft sky tint instead of per-member saturated pill. */
+/* Product name chip — shape improvements; per-member colors from inline style. */
 .member-pill {
   display: inline-block;
   min-width: 0;
   max-width: 100%;
-  background: #E8F6FD !important;
-  color: #0A5C82 !important;
-  border: 1px solid #CFE9F7 !important;
   border-radius: var(--ds-radius) !important;
-  font-weight: 500 !important;
+  font-weight: 500;
   padding: 0.3rem 0.65rem !important;
   overflow-wrap: anywhere;
   box-decoration-break: clone;
-  line-height: 1.4;
+  line-height: 1.3;
 }
 
 /* ---------- ISF page specifics ---------- */
