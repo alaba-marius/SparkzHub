@@ -45,12 +45,12 @@ const store = globalThis.__testStore;
 globalThis.SparkzStore = store;
 const mlPath = new URL('../public/js/masterlist.js', import.meta.url);
 const mlSource = readFileSync(fileURLToPath(mlPath), 'utf8');
-const captured = {};
+globalThis.captured = {};
 globalThis.eval(
   mlSource +
   `\n(function(){ captured.batchGroups = batchGroups; captured.groupSections = groupSections; })();`,
 );
-const { batchGroups, groupSections } = captured;
+const { batchGroups, groupSections } = globalThis.captured;
 
 const {
   reset,

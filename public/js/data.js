@@ -1156,9 +1156,10 @@ const getBuyerFee = (entry) => {
     const codes = sheet ? new Set(sheet.parcelCodes || []) : null;
     if (!codes || !codes.size) return false;
     const entries = (state.entries || []).filter((e) => codes.has(e.orderCode) && e.paymentStatus !== 'Cancelled');
-    if (!entries.length) return false;
-    const view = (sheet.locked && sheet.snapshot) ? sheet.snapshot : computeIsfSheet(sheet, entries);
-    return view.rows.length > 0 && view.rows.every((r) => r.status === 'Paid');
+    // A sheet is fully paid when every non-cancelled entry covering it is paid.
+    // Sheet row status ('Pending' by default) is the per-buyer ISF payment mark,
+    // not the order payment status this function is meant to detect.
+    return entries.length > 0 && entries.every((e) => e.paymentStatus === 'Paid');
   }
 
   /* Buyer's ISF (international shipping fee) total from the newest ISF sheet that
