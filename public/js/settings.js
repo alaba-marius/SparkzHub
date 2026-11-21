@@ -731,15 +731,28 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   document.getElementById('exportCsv').addEventListener('click', async () => {
     const btn = document.getElementById('exportCsv');
-    if (!SparkzStore.getBatches().length) { showToast('Nothing to export yet.'); return; }
+    const includeArchived = document.getElementById('exportIncludeArchived')?.checked;
+    const batches = includeArchived ? SparkzStore.getBatches() : SparkzStore.getActiveBatches();
+    if (!batches.length) {
+      if (SparkzStore.getBatches().length) {
+        showToast('All parcels are archived. Turn on “Include archived parcels” to export them.');
+      } else {
+        showToast('Nothing to export yet.');
+      }
+      return;
+    }
     btn.disabled = true;
     btn.textContent = 'Preparing…';
     try {
       const ExcelJS = await loadExceljs();
       if (!ExcelJS) throw new Error('Couldn\'t load the Excel exporter.');
+      /* masterlist-export.js stays pure: filtering happens here, the caller. */
+      const entries = includeArchived
+        ? SparkzStore.getEntries()
+        : SparkzStore.getEntries().filter((e) => !SparkzStore.isArchived(e.orderCode));
       const workbook = SparkzMasterlistExport.buildWorkbook(ExcelJS, {
-        batches: SparkzStore.getBatches(),
-        entries: SparkzStore.getEntries(),
+        batches,
+        entries,
         prefixes: SparkzStore.getPrefixes(),
       }, {
         entryTotalWithFee,

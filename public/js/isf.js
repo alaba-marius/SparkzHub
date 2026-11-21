@@ -152,6 +152,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     menuList.innerHTML = `
       <li><button class="dropdown-item" id="menuEdit">Edit details</button></li>
       <li><button class="dropdown-item" id="menuLock">${locked ? 'Unlock sheet' : 'Lock sheet'}</button></li>
+      <li><button class="dropdown-item" id="menuArchive">Archive parcels on this sheet</button></li>
       <li><hr class="dropdown-divider"></li>
       <li><button class="dropdown-item" id="menuXlsx">Export Excel (.xlsx)</button></li>
       <li><button class="dropdown-item" id="menuCsv">Export CSV</button></li>
@@ -215,28 +216,39 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   /* ---------- modal: parcel multi-select ---------- */
 
-  /* Renders the parcel dropdown menu: checkboxes grouped by prefix, newest
-     batch first (same grouping as the old parcel checklist). The menu stays
-     open when a checkbox is clicked (data-bs-auto-close="outside"). */
-  const renderParcelPicker = (selected = [], disabled = false, unsheetedCodes = [], isNew = false) => {
-    const batches = [...SparkzStore.getBatches()].reverse(); // newest first
-    if (!batches.length) {
+  /* Whether archived parcels are currently revealed in the picker (untickable). */
+  let archivedRevealed = false;
+
+  /* Renders the parcel dropdown menu: non-archived parcels not already on
+     another sheet, grouped by prefix. When archived parcels are revealed they
+     show as untickable (disabled) checkboxes. The menu stays open when a
+     checkbox is clicked (data-bs-auto-close="outside"). */
+  const renderParcelPicker = (sheetId, selected = [], disabled = false) => {
+    const { available, archived } = SparkzStore.getParcelPickerParcels(sheetId);
+    const items = archivedRevealed ? [...available, ...archived] : available;
+    if (!items.length) {
       modalParcels.innerHTML = '<p class="text-muted small p-2">No parcels yet — create one in Add Orders first.</p>';
       return;
     }
     const prefixes = SparkzStore.getPrefixes().map((p) => p.prefix);
     const byPrefix = {};
-    batches.forEach((b) => { if (!byPrefix[b.prefix]) byPrefix[b.prefix] = []; byPrefix[b.prefix].push(b.code); });
+    items.forEach((b) => { if (!byPrefix[b.prefix]) byPrefix[b.prefix] = []; byPrefix[b.prefix].push(b); });
     let html = '';
     prefixes.forEach((prefix) => {
-      const codes = byPrefix[prefix] || [];
-      if (!codes.length) return;
+      const group = byPrefix[prefix] || [];
+      if (!group.length) return;
       html += `<li><span class="dropdown-header text-muted small mx-2 mb-2">${escapeHtml(prefix)}</span></li>`;
-      codes.forEach((code) => {
-        const checked = selected.includes(code) || (isNew && unsheetedCodes.includes(code));
-        html += `<li><label class="dropdown-item d-flex align-items-center gap-2 py-2 mb-0"><input type="checkbox" value="${escapeHtml(code)}"${checked ? ' checked' : ''}${disabled ? ' disabled' : ''}><span>${escapeHtml(code)}</span></label></li>`;
+      group.forEach((item) => {
+        const checked = selected.includes(item.code);
+        const untickable = item.archived || disabled;
+        html += `<li><label class="dropdown-item d-flex align-items-center gap-2 py-2 mb-0"><input type="checkbox" value="${escapeHtml(item.code)}"${checked ? ' checked' : ''}${untickable ? ' disabled' : ''}><span>${escapeHtml(item.code)}${item.archived ? ' <span class="archived-badge">Archived</span>' : ''}</span></label></li>`;
       });
     });
+    if (archived.length && !archivedRevealed) {
+      html += `<li><button type="button" class="dropdown-item" data-action="show-archived">Show archived parcels…</button></li>`;
+    } else if (archived.length && archivedRevealed) {
+      html += `<li><button type="button" class="dropdown-item" data-action="hide-archived">Hide archived parcels</button></li>`;
+    }
     modalParcels.innerHTML = html;
   };
 
@@ -324,6 +336,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderPhotos(sheet);
     renderStats(viewData.totals);
     buyersCountEl.textContent = `${viewData.totals.buyerCount} buyer${viewData.totals.buyerCount === 1 ? '' : 's'}`;
+
+    /* All-paid nudge: offer to archive the sheet's parcels, once per transition
+       into the all-paid state (remembered in sessionStorage so it doesn't spam).
+       Never offered when every parcel is already archived. */
+    const sheetCodes = sheet.parcelCodes || [];
+    const allPaid = viewData.rows.length > 0 && viewData.rows.every((r) => r.status === 'Paid');
+    const canArchive = sheetCodes.some((c) => !SparkzStore.isArchived(c));
+    const allPaidKey = `sparkz-hub:isf-allpaid:${activeId}`;
+    if (allPaid && canArchive && sessionStorage.getItem(allPaidKey) === null) {
+      showToast(`All paid. Archive these ${sheetCodes.length} parcels?`, {
+        variant: 'dark',
+        action: {
+          label: 'Archive',
+          onClick: () => {
+            const toArchive = sheetCodes.filter((c) => !SparkzStore.isArchived(c));
+            const changed = SparkzStore.archiveBatches(toArchive);
+            sessionStorage.setItem(allPaidKey, 'dismissed');
+            render();
+            showToast(`${changed.length} parcel${changed.length === 1 ? '' : 's'} archived.`, {
+              variant: 'dark',
+              delay: 6000,
+              action: {
+                label: 'Undo',
+                onClick: () => {
+                  const back = SparkzStore.unarchiveBatches(changed);
+                  render();
+                  showToast(back.length ? 'Undid.' : 'Nothing to undo.');
+                },
+              },
+            });
+          },
+        },
+      });
+      sessionStorage.setItem(allPaidKey, '1');
+    } else if (!allPaid || !canArchive) {
+      sessionStorage.removeItem(allPaidKey);
+    }
 
     missingRatesAlert.classList.toggle('d-none', !viewData.totals.missingRates.length);
     missingRatesAlert.textContent = viewData.totals.missingRates.map((m) => `${m.label} has ${m.qty} items but no rate`).join('  ·  ');
@@ -813,8 +862,40 @@ document.addEventListener('DOMContentLoaded', async () => {
     else if (btn.id === 'menuLock') toggleLock();
     else if (btn.id === 'menuXlsx') doXlsxExport();
     else if (btn.id === 'menuCsv') doExport();
+    else if (btn.id === 'menuArchive') archiveParcelsOnSheet();
     else if (btn.id === 'menuDelete') prepareDelete();
   });
+
+  /* Archive every not-yet-archived parcel on this sheet. Works on locked
+     sheets too — archiving never requires an open sheet. */
+  function archiveParcelsOnSheet() {
+    const sheet = findSheet(activeId);
+    if (!sheet) return;
+    const codes = sheet.parcelCodes || [];
+    const toArchive = codes.filter((c) => !SparkzStore.isArchived(c));
+    if (!toArchive.length) { showToast('All parcels on this sheet are already archived.'); return; }
+    showConfirm({
+      title: 'Archive parcels on this sheet?',
+      body: `This archives <strong>${toArchive.length}</strong> parcel${toArchive.length === 1 ? '' : 's'} on “${escapeHtml(sheet.title)}”.`,
+      label: 'Archive parcels',
+      onConfirm: () => {
+        const changed = SparkzStore.archiveBatches(toArchive);
+        render();
+        showToast(`${changed.length} parcel${changed.length === 1 ? '' : 's'} archived.`, {
+          variant: 'dark',
+          delay: 6000,
+          action: {
+            label: 'Undo',
+            onClick: () => {
+              const back = SparkzStore.unarchiveBatches(changed);
+              render();
+              showToast(back.length ? 'Undid.' : 'Nothing to undo.');
+            },
+          },
+        });
+      },
+    });
+  }
 
   /* Delete moved into the ⋮ menu only (removed from the buyers card). */
 
@@ -825,16 +906,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const openModal = (sheet = null) => {
     editingSheet = sheet;
-    const isNew = !sheet;
     const locked = Boolean(sheet && sheet.locked);
-    const unsheeted = SparkzStore.getUnsheetedParcels();
-    const unsheetedCodes = unsheeted.map((b) => b.code);
     modalId.value = sheet ? sheet.id : '';
     modalTitle.value = sheet ? sheet.title : `ISF sheet ${today()}`;
     modalDop.value = sheet ? sheet.dop : '';
     modalNote.value = sheet ? sheet.note : '';
-    modalSelected = (sheet ? sheet.parcelCodes : unsheetedCodes).slice();
-    renderParcelPicker(modalSelected, locked, unsheetedCodes, isNew);
+    /* Edited sheets keep their own parcels ticked even if archived; new sheets
+       start with no pre-ticked parcels. */
+    modalSelected = sheet ? sheet.parcelCodes.slice() : [];
+    renderParcelPicker(sheet ? sheet.id : null, modalSelected, locked);
     renderModalParcelChips();
     renderParcelToggleText();
     renderRateInputs(sheet, locked);
@@ -899,6 +979,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   form.addEventListener('click', (event) => {
+    const reveal = event.target.closest('[data-action="show-archived"], [data-action="hide-archived"]');
+    if (reveal) {
+      /* Re-rendering replaces the menu's innerHTML mid-click, which makes
+         Bootstrap's document-level click listener see a detached target and
+         close the dropdown. Stop propagation and re-open after re-render. */
+      event.preventDefault();
+      event.stopPropagation();
+      archivedRevealed = reveal.dataset.action === 'show-archived';
+      renderParcelPicker(editingSheet ? editingSheet.id : null, modalSelected, Boolean(editingSheet?.locked));
+      renderModalParcelChips();
+      renderParcelToggleText();
+      /* Keep the picker open across the re-render (show() is a no-op when open). */
+      bootstrap.Dropdown.getInstance(document.getElementById('isfParcelToggle'))?.show();
+      return;
+    }
     const remove = event.target.closest('[data-action="remove-parcel"]');
     if (!remove) return;
     event.preventDefault();

@@ -93,7 +93,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   function renderBatch() {
     const code = SparkzStore.getCurrentBatch();
     const hasParcel = !!code;
-    const batches = SparkzStore.getBatches();
+    /* The parcel picker excludes archived parcels. */
+    const batches = SparkzStore.getActiveBatches();
     const entries = SparkzStore.getEntries().filter((e) => e.orderCode === code);
 
     document.getElementById('currentCode').textContent = code || '—';
@@ -155,7 +156,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (initialized) return;
     initialized = true;
     const requested = new URLSearchParams(window.location.search).get('batch');
-    if (requested) SparkzStore.setCurrentBatch(requested);
+    if (requested && !SparkzStore.isArchived(requested)) SparkzStore.setCurrentBatch(requested);
+    /* Never leave the current parcel on an archived one: fall back to the
+       newest active parcel, or clear the selection (empty state) if none. */
+    let current = SparkzStore.getCurrentBatch();
+    if (!current || SparkzStore.isArchived(current)) {
+      const active = SparkzStore.getActiveBatches();
+      SparkzStore.setCurrentBatch(active.length ? active[active.length - 1].code : null);
+    }
     fillSelect(paymentStatus, SparkzStore.PAYMENT_STATUSES, { selected: 'Pending' });
     fillSelect(parcelStatusSelect, SparkzStore.PARCEL_STATUSES);
     editor.setItems([]);

@@ -1,6 +1,56 @@
 /* Sparkz Hub — Masterlist page */
+
+/* Normalise an order code to its group (the part before the first dash). */
+function groupOfCode(code) {
+  return String(code).split('-')[0].toUpperCase();
+}
+
+/* Every known group: groups of existing parcels plus configured prefixes,
+   newest round first (groups without batches fall back to alphabetical). */
+function batchGroups() {
+  const groups = new Set();
+  SparkzStore.getBatches().forEach((b) => {
+    const g = groupOfCode(b.code);
+    if (g) groups.add(g);
+  });
+  SparkzStore.getPrefixes().forEach((p) => {
+    const g = groupOfCode(p.prefix);
+    if (g) groups.add(g);
+  });
+  const rank = new Map();
+  SparkzStore.getBatches().forEach((b, i) => rank.set(groupOfCode(b.code), i));
+  return [...groups].sort((a, b) => {
+    const ra = rank.has(a) ? rank.get(a) : -1;
+    const rb = rank.has(b) ? rank.get(b) : -1;
+    return rb - ra || a.localeCompare(b);
+  });
+}
+
+/* batchGroups() names groups that have nothing to show (a prefix with no
+   parcels, or a group whose parcels are all archived and hidden). Rendering
+   skips those: a group gets a section only when it has visible batches.
+   Newest group first; parcels inside a group sort by code. */
+function groupSections(batches, groupOrder) {
+  const byGroup = new Map();
+  batches.forEach((batch) => {
+    const g = groupOfCode(batch.code);
+    if (!byGroup.has(g)) byGroup.set(g, []);
+    byGroup.get(g).push(batch);
+  });
+  return groupOrder
+    .map((group) => {
+      const groupBatches = byGroup.get(group);
+      if (!groupBatches || !groupBatches.length) return null;
+      return {
+        group,
+        batches: [...groupBatches].sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0)),
+      };
+    })
+    .filter(Boolean);
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
-  const { formatPeso, escapeHtml, paymentBadge, parcelBadge, fillSelect, showToast, renderConfirmation, ProductEditor, formatDate, memberPillHtml } = Sparkz;
+  const { formatPeso, escapeHtml, paymentBadge, parcelBadge, fillSelect, showToast, showConfirm, renderConfirmation, ProductEditor, formatDate, memberPillHtml } = Sparkz;
 
   const el = {
     paidAmount: document.getElementById('paidAmount'),
@@ -18,6 +68,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     resultMeta: document.getElementById('resultMeta'),
     list: document.getElementById('batchList'),
     empty: document.getElementById('emptyState'),
+    showArchived: document.getElementById('showArchived'),
+    archivedCount: document.getElementById('archivedCount'),
   };
 
   const content = document.getElementById('masterlistContent');
@@ -134,26 +186,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   const collapsed = new Set();
+  /* Remembered only for this page visit: defaults off, never persisted. */
+  let showArchived = false;
+
+  function updateArchivedCount() {
+    const n = SparkzStore.getArchivedBatches().length;
+    el.archivedCount.textContent = n ? (showArchived ? `${n} archived showing` : `${n} hidden`) : '';
+  }
+
   const params = new URLSearchParams(window.location.search);
   let highlightId = params.get('highlight');
   const DISCORD_LINK = /^https:\/\/((ptb\.|canary\.)?discord(app)?\.com)\/channels\/(\d+|@me)\/\d+\/\d+\/?$/;
-
-  function groupOfCode(code) {
-    return String(code).split('-')[0].toUpperCase().replace(/\d+$/, '');
-  }
-
-  function batchGroups() {
-    const groups = new Set();
-    SparkzStore.getBatches().forEach((b) => {
-      const g = groupOfCode(b.code);
-      if (g) groups.add(g);
-    });
-    SparkzStore.getPrefixes().forEach((p) => {
-      const g = groupOfCode(p.prefix);
-      if (g) groups.add(g);
-    });
-    return [...groups].sort();
-  }
 
   function populateFilters() {
     const groups = batchGroups();
@@ -203,7 +246,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const unsheeted = new Set(SparkzStore.getUnsheetedParcels().map((b) => b.code));
     const entries = SparkzStore.getEntries();
     let ready = 0;
-    SparkzStore.getBatches().forEach((batch) => {
+    (showArchived ? SparkzStore.getBatches() : SparkzStore.getActiveBatches()).forEach((batch) => {
       if (!unsheeted.has(batch.code)) return;
       const batchEntries = entries.filter(
         (e) => e.orderCode === batch.code && e.paymentStatus !== 'Cancelled',
@@ -243,7 +286,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const today = localTodayIso();
     let upcoming = null; // nearest deadline at or after today
     let closestPast = null; // nearest deadline already behind today
-    SparkzStore.getBatches().forEach((batch) => {
+    (showArchived ? SparkzStore.getBatches() : SparkzStore.getActiveBatches()).forEach((batch) => {
       const dop = batch.dop;
       if (!dop) return;
       const hasPending = SparkzStore.getEntries().some(
@@ -328,6 +371,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             <i class="bi bi-three-dots" aria-hidden="true"></i>
           </button>
           <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+            <li><button class="dropdown-item${SparkzStore.isArchived(entry.orderCode) ? ' text-success' : ''}" type="button" data-action="archive-parcel" data-code="${escapeHtml(entry.orderCode)}"><i class="bi bi-box-archive${SparkzStore.isArchived(entry.orderCode) ? '-fill' : ''} me-2" aria-hidden="true"></i>${SparkzStore.isArchived(entry.orderCode) ? 'Unarchive parcel' : 'Archive parcel'}</button></li>
             <li><button class="dropdown-item" type="button" data-action="copy-oc" data-id="${entry.id}"><i class="bi bi-clipboard me-2" aria-hidden="true"></i>Copy OC</button></li>
             <li><button class="dropdown-item" type="button" data-action="edit" data-id="${entry.id}"><i class="bi bi-pencil me-2" aria-hidden="true"></i>Edit order</button></li>
             <li><hr class="dropdown-divider"></li>
@@ -348,6 +392,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const buyersLabel = `${allInBatch.length} buyer ${allInBatch.length === 1 ? 'entry' : 'entries'}`;
     const matchLabel = filtersActive() && entries.length !== allInBatch.length ? ` · ${entries.length} shown` : '';
     const batch = SparkzStore.getBatch(code);
+    const archived = SparkzStore.isArchived(code);
     const dop = batch ? batch.dop : '';
     const postLink = batch ? batch.postLink : '';
     const description = batch ? batch.description || '' : '';
@@ -368,17 +413,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       : `<div class="batch-empty">No buyers in this parcel yet. <a href="add-orders.html?batch=${encodeURIComponent(code)}">Add the first order</a>.</div>`;
 
     return `
-      <section class="card-soft batch-card" data-code="${escapeHtml(code)}" aria-label="Order Code ${escapeHtml(code)}">
+      <section class="card-soft batch-card${archived ? ' is-archived' : ''}" data-code="${escapeHtml(code)}" aria-label="Order Code ${escapeHtml(code)}">
         <div class="batch-header">
           <button class="batch-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#${collapseId}"
             aria-expanded="${isOpen}" aria-controls="${collapseId}" data-code="${escapeHtml(code)}">
             <i class="bi bi-chevron-right chevron" aria-hidden="true"></i>
             <span class="batch-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
-            <span class="batch-code">${escapeHtml(code)}</span>
+            <span class="batch-code">${escapeHtml(code)}${archived ? ' <span class="archived-badge">Archived</span>' : ''}</span>
           </button>
           <a class="btn btn-sm btn-soft flex-shrink-0 header-add-buyer" href="add-orders.html?batch=${encodeURIComponent(code)}" title="Add a buyer (pahabol) to ${escapeHtml(code)}">
             <i class="bi bi-person-plus" aria-hidden="true"></i><span class="d-none d-sm-inline ms-1">Add buyer</span>
           </a>
+          <div class="dropdown flex-shrink-0">
+            <button class="btn btn-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Parcel actions for ${escapeHtml(code)}">
+              <i class="bi bi-three-dots" aria-hidden="true"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+              <li><button class="dropdown-item" type="button" data-action="archive-parcel" data-code="${escapeHtml(code)}">${archived ? 'Unarchive parcel' : 'Archive parcel'}</button></li>
+            </ul>
+          </div>
           <span class="batch-meta">${postLinkLink}${buyersLabel} · ${items} item${items === 1 ? '' : 's'}${matchLabel}${dop ? ` · DoP ${formatDate(dop)}${overdue ? ' <span class="status-badge batch-overdue">Overdue</span>' : ''}` : ''}</span>
           ${description ? `<span class="batch-desc" title="${escapeHtml(description)}">${escapeHtml(description)}</span>` : ''}
           <div class="batch-stats d-none d-md-flex">
@@ -394,42 +447,86 @@ document.addEventListener('DOMContentLoaded', async () => {
       </section>`;
   }
 
+  function batchGroupHead(group, archiveCount, unarchiveCount) {
+    const archiveButton = archiveCount > 0
+      ? `<button type="button" class="btn btn-sm btn-light-soft" data-action="archive-group" data-group="${escapeHtml(group)}">Archive all ${archiveCount}</button>`
+      : '';
+    const unarchiveButton = unarchiveCount > 0
+      ? `<button type="button" class="btn btn-sm btn-light-soft" data-action="unarchive-group" data-group="${escapeHtml(group)}">Unarchive all ${unarchiveCount}</button>`
+      : '';
+    return `
+      <section class="batch-group" data-group="${escapeHtml(group)}">
+        <div class="batch-group-head d-flex align-items-center justify-content-between mb-2">
+          <span class="batch-group-title">${escapeHtml(group)}</span>
+          <span class="batch-group-meta small text-muted">${archiveCount + unarchiveCount} parcel${archiveCount + unarchiveCount === 1 ? '' : 's'}</span>
+          ${showArchived ? unarchiveButton : archiveButton}
+        </div>
+      </section>`;
+  }
+
   function render() {
     const entries = SparkzStore.getEntries();
-    const batches = SparkzStore.getBatches();
-    renderSummary(entries);
+    const allBatches = SparkzStore.getBatches();
+    const batches = showArchived ? allBatches : allBatches.filter((b) => !b.archivedAt);
+    /* Entries of archived parcels only count when archived parcels are shown. */
+    const visibleEntries = entries.filter((e) => showArchived || !SparkzStore.isArchived(e.orderCode));
+    renderSummary(visibleEntries);
 
     const searchText = el.search.value.trim().toLowerCase().replace(/^@/, '');
     descMatchedCodes = new Set(
       batches.filter((b) => b.description && b.description.toLowerCase().includes(searchText)).map((b) => b.code),
     );
 
-    const filtered = entries.filter(matches);
+    const filtered = visibleEntries.filter(matches);
     const active = filtersActive();
-    const cards = batches
-      .map((batch) => {
-        const all = entries.filter((e) => e.orderCode === batch.code);
+
+    /* Group parcels by order-code prefix (KR2, KR3, CN3…) so each group gets
+       its own heading with Archive all / Unarchive all actions. Newest round
+       first; parcels inside a group sort by code. */
+    const groupOrder = batchGroups();
+    const sections = groupSections(batches, groupOrder);
+
+    const cards = [];
+    sections.forEach(({ group, batches: groupBatches }) => {
+      let groupCards = '';
+      groupBatches.forEach((batch) => {
+        const all = visibleEntries.filter((e) => e.orderCode === batch.code);
         const shown = filtered.filter((e) => e.orderCode === batch.code);
-        if (active && !shown.length) return '';
-        return batchCard(batch.code, shown, all);
-      })
-      .filter(Boolean);
+        if (active && !shown.length) return;
+        groupCards += batchCard(batch.code, shown, all);
+      });
+      if (!groupCards) return;
+      const archiveCount = groupBatches.filter((b) => !b.archivedAt).length;
+      const unarchiveCount = groupBatches.filter((b) => b.archivedAt).length;
+      cards.push(batchGroupHead(group, archiveCount, unarchiveCount));
+      cards.push(groupCards);
+    });
 
     el.list.innerHTML = cards.join('');
+    updateArchivedCount();
+
     const totallyEmpty = entries.length === 0;
-    el.empty.innerHTML = totallyEmpty
-      ? `<div class="empty-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
+    let emptyHtml;
+    if (totallyEmpty) {
+      emptyHtml = `<div class="empty-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
          <h2 class="h5 fw-bold">No orders yet</h2>
-         <p class="text-muted mb-3">Your masterlist is empty. <a href="add-orders.html" class="text-primary fw-semibold text-decoration-none">Add your first order →</a></p>`
-      : `<div class="empty-icon" aria-hidden="true"><i class="bi bi-search"></i></div>
+         <p class="text-muted mb-3">Your masterlist is empty. <a href="add-orders.html" class="text-primary fw-semibold text-decoration-none">Add your first order →</a></p>`;
+    } else if (!showArchived && allBatches.length && batches.length === 0) {
+      emptyHtml = `<div class="empty-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></div>
+         <h2 class="h5 fw-bold">All parcels are archived</h2>
+         <p class="text-muted mb-3">Every parcel is archived. Turn on “Show archived” to see them.</p>`;
+    } else {
+      emptyHtml = `<div class="empty-icon" aria-hidden="true"><i class="bi bi-search"></i></div>
          <h2 class="h5 fw-bold">No matching entries</h2>
          <p class="text-muted mb-3">Try a different search or clear your filters.</p>
          <button type="button" class="btn btn-soft" id="emptyReset">Reset filters</button>`;
+    }
+    el.empty.innerHTML = emptyHtml;
     el.empty.classList.toggle('d-none', cards.length > 0);
     if (!totallyEmpty) el.empty.querySelector('#emptyReset')?.addEventListener('click', resetFilters);
     el.resultMeta.textContent = active
-      ? `Showing ${filtered.length} of ${entries.length} buyer entries`
-      : `${entries.length} buyer entries across ${batches.length} parcels`;
+      ? `Showing ${filtered.length} of ${visibleEntries.length} buyer entries`
+      : `${visibleEntries.length} buyer entries across ${batches.length} parcels`;
 
     if (highlightId) {
       const row = document.getElementById(`entry-${highlightId}`);
@@ -440,6 +537,54 @@ document.addEventListener('DOMContentLoaded', async () => {
       highlightId = null;
       history.replaceState(null, '', window.location.pathname);
     }
+  }
+
+  function toggleArchiveParcel(code) {
+    const wasArchived = SparkzStore.isArchived(code);
+    const changed = wasArchived ? SparkzStore.unarchiveBatches([code]) : SparkzStore.archiveBatches([code]);
+    if (!changed.length) return;
+    render();
+    showToast(`${wasArchived ? 'Unarchived' : 'Archived'} <strong>${escapeHtml(code)}</strong>.`, {
+      variant: 'dark',
+      delay: 6000,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          const back = wasArchived ? SparkzStore.archiveBatches(changed) : SparkzStore.unarchiveBatches(changed);
+          render();
+          showToast(back.length ? `Restored <strong>${escapeHtml(code)}</strong>.` : `Archived <strong>${escapeHtml(code)}</strong> again.`);
+        },
+      },
+    });
+  }
+
+  function confirmArchiveGroup(button) {
+    const group = button.dataset.group;
+    const isArchive = button.dataset.action === 'archive-group';
+    const groupBatches = SparkzStore.getBatches().filter((b) => groupOfCode(b.code) === group);
+    const codes = (isArchive ? groupBatches.filter((b) => !b.archivedAt) : groupBatches.filter((b) => b.archivedAt)).map((b) => b.code);
+    if (!codes.length) return;
+    showConfirm({
+      title: isArchive ? 'Archive parcels?' : 'Unarchive parcels?',
+      body: `This ${isArchive ? 'archives' : 'unarchives'} <strong>${codes.length}</strong> parcel${codes.length === 1 ? '' : 's'} in group “${escapeHtml(group)}”.`,
+      label: isArchive ? 'Archive all' : 'Unarchive all',
+      onConfirm: () => {
+        const changed = (isArchive ? SparkzStore.archiveBatches : SparkzStore.unarchiveBatches)(codes);
+        render();
+        showToast(`${changed.length} parcel${changed.length === 1 ? '' : 's'} ${isArchive ? 'archived' : 'unarchived'}.`, {
+          variant: 'dark',
+          delay: 6000,
+          action: {
+            label: 'Undo',
+            onClick: () => {
+              const back = (isArchive ? SparkzStore.unarchiveBatches : SparkzStore.archiveBatches)(changed);
+              render();
+              showToast(back.length ? 'Undid.' : 'Nothing to undo.');
+            },
+          },
+        });
+      },
+    });
   }
 
   /* ---------- Quick payment status change from the badge ---------- */
@@ -656,6 +801,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('resetFilters').addEventListener('click', resetFilters);
   document.getElementById('emptyReset').addEventListener('click', resetFilters);
 
+  if (el.showArchived) {
+    el.showArchived.addEventListener('change', () => {
+      showArchived = el.showArchived.checked;
+      render();
+    });
+  }
+
   /* ---------- Edit ---------- */
   const editModalEl = document.getElementById('editModal');
   const editModal = new bootstrap.Modal(editModalEl);
@@ -796,6 +948,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (button.dataset.action === 'edit') openEdit(button.dataset.id);
     if (button.dataset.action === 'delete') openDelete(button.dataset.id);
     if (button.dataset.action === 'copy-oc') copyOc(button.dataset.id);
+    if (button.dataset.action === 'archive-parcel') toggleArchiveParcel(button.dataset.code);
+    if (button.dataset.action === 'archive-group' || button.dataset.action === 'unarchive-group') confirmArchiveGroup(button);
   });
 
   if (readyOk) {

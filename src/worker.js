@@ -981,6 +981,11 @@ const dueText = (dop) => {
 const normalizeUsername = (username) =>
   String(username ?? '').trim().replace(/^@+/, '').toLowerCase();
 
+/* Round qty/ISF totals to 2 decimals; non-numbers count as zero. Same helper as
+   public/js/data.js — buildPublicClaimers needs it; it was dropped by the
+   Discord announcements edit. */
+const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+
 /* ---------- Public ISF share routes ---------- */
 
 /* Read the app state document (same source as /api/state) without any session. */

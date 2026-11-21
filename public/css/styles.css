@@ -987,6 +987,55 @@ nav[aria-label="Breadcrumb"] a:hover {
   color: var(--sz-pending);
 }
 
+/* ---------- Archived parcels ---------- */
+.batch-card.is-archived {
+  opacity: 0.62;
+  filter: grayscale(0.45);
+  border-color: var(--sz-border);
+}
+.batch-card.is-archived .batch-toggle,
+.batch-card.is-archived .batch-toggle:hover,
+.batch-card.is-archived .batch-toggle:focus {
+  color: var(--sz-muted);
+}
+.archived-badge {
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 0.1rem 0.5rem;
+  border-radius: 4px;
+  background: var(--sz-muted);
+  color: #fff;
+  letter-spacing: 0.02em;
+}
+.batch-group {
+  margin-bottom: 1rem;
+}
+.batch-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.batch-group-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--sz-ink);
+}
+.batch-group-meta {
+  color: var(--sz-muted);
+}
+
+@media (max-width: 991.98px) {
+  .batch-group-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+}
+
 /* ---------- Buyer list ---------- */
 .buyer-list {
   border-top: 1px solid var(--sz-border);

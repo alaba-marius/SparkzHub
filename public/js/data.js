@@ -1078,13 +1078,87 @@ const getBuyerFee = (entry) => {
   }
 
   /* Parcels (batches) that have at least one non-cancelled entry and are not
-     on any ISF sheet yet. */
+     on any ISF sheet yet. Archived parcels don't show here. */
   function getUnsheetedParcels() {
     const sheeted = new Set();
     (state.isfSheets || []).forEach((s) => (s.parcelCodes || []).forEach((c) => sheeted.add(c)));
     return (state.batches || []).filter(
-      (b) => !sheeted.has(b.code) && (state.entries || []).some((e) => e.orderCode === b.code && e.paymentStatus !== 'Cancelled'),
+      (b) =>
+        !b.archivedAt &&
+        !sheeted.has(b.code) &&
+        (state.entries || []).some((e) => e.orderCode === b.code && e.paymentStatus !== 'Cancelled'),
     );
+  }
+
+  /* A parcel is archived when its batch carries archivedAt (an ISO string).
+     Missing or null means active — batches saved before this existed need no
+     migration, they're all active. */
+  function isArchived(code) {
+    const batch = (state.batches || []).find((b) => b.code === code);
+    return Boolean(batch && batch.archivedAt);
+  }
+
+  function getActiveBatches() {
+    return (state.batches || []).filter((b) => !b.archivedAt);
+  }
+
+  function getArchivedBatches() {
+    return (state.batches || []).filter((b) => Boolean(b.archivedAt));
+  }
+
+  /* Archive or unarchive whole parcels in a single state save. Returns the
+     codes that actually changed (skips ones already in the target state). */
+  function archiveBatches(codes) {
+    const changed = [];
+    (codes || []).forEach((code) => {
+      const batch = (state.batches || []).find((b) => b.code === code);
+      if (batch && !batch.archivedAt) { batch.archivedAt = new Date().toISOString(); changed.push(code); }
+    });
+    if (changed.length) persist();
+    return changed;
+  }
+
+  function unarchiveBatches(codes) {
+    const changed = [];
+    (codes || []).forEach((code) => {
+      const batch = (state.batches || []).find((b) => b.code === code);
+      if (batch && batch.archivedAt) { delete batch.archivedAt; changed.push(code); }
+    });
+    if (changed.length) persist();
+    return changed;
+  }
+
+  /* Parcels eligible for the ISF parcel picker: at least one non-cancelled
+     entry and not already on another sheet. `sheetId` is the sheet being
+     edited — its own parcels stay eligible even if archived. */
+  function getParcelPickerParcels(sheetId) {
+    const sheetedByOthers = new Set();
+    (state.isfSheets || []).forEach((s) => {
+      if (s.id !== sheetId) (s.parcelCodes || []).forEach((c) => sheetedByOthers.add(c));
+    });
+    const ownCodes = new Set(((state.isfSheets || []).find((s) => s.id === sheetId) || {}).parcelCodes || []);
+    const entries = state.entries || [];
+    const available = [];
+    const archived = [];
+    (state.batches || []).forEach((b) => {
+      const hasEntries = entries.some((e) => e.orderCode === b.code && e.paymentStatus !== 'Cancelled');
+      if (!hasEntries || sheetedByOthers.has(b.code)) return;
+      const item = { code: b.code, prefix: b.prefix, archived: Boolean(b.archivedAt), onSheet: ownCodes.has(b.code) };
+      (item.archived ? archived : available).push(item);
+    });
+    return { available, archived };
+  }
+
+  /* Fully paid: at least one parcel on the sheet, at least one non-cancelled
+     buyer row, and every row is Paid. Locked sheets read their frozen snapshot. */
+  function isSheetFullyPaid(sheetId) {
+    const sheet = (state.isfSheets || []).find((s) => s.id === sheetId);
+    const codes = sheet ? new Set(sheet.parcelCodes || []) : null;
+    if (!codes || !codes.size) return false;
+    const entries = (state.entries || []).filter((e) => codes.has(e.orderCode) && e.paymentStatus !== 'Cancelled');
+    if (!entries.length) return false;
+    const view = (sheet.locked && sheet.snapshot) ? sheet.snapshot : computeIsfSheet(sheet, entries);
+    return view.rows.length > 0 && view.rows.every((r) => r.status === 'Paid');
   }
 
   /* Buyer's ISF (international shipping fee) total from the newest ISF sheet that
@@ -1145,6 +1219,10 @@ const getBuyerFee = (entry) => {
   }
 
   function setCurrentBatch(code) {
+    if (code === null || code === undefined) {
+      if (state.currentBatch !== null) { state.currentBatch = null; persist(); }
+      return;
+    }
     if (state.batches.some((b) => b.code === code)) {
       state.currentBatch = code;
       persist();
@@ -1448,6 +1526,13 @@ const getBuyerFee = (entry) => {
     regenerateIsfShareToken,
     getUnsheetedParcels,
     getBuyerIsfFee,
+    isArchived,
+    getActiveBatches,
+    getArchivedBatches,
+    archiveBatches,
+    unarchiveBatches,
+    getParcelPickerParcels,
+    isSheetFullyPaid,
     exportBackup,
     importBackup,
     reset,
