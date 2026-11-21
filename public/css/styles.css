@@ -1,7 +1,7 @@
 /* =========================================================
    Sparkz Hub — design system (Round 1-3: visual foundation + less template)
    Quiet neutral surfaces, one brand accent (#8DDAFF),
-   Inter + IBM Plex Mono + Newsreader. Light theme only.
+   Hanken Grotesk + IBM Plex Mono + Newsreader. Light theme only.
    ========================================================= */
 
 :root {
@@ -43,7 +43,7 @@
   --ds-focus-border: #8DDAFF;
 
   /* Typography */
-  --ds-font-sans: Inter, "Inter Tight", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  --ds-font-sans: "Hanken Grotesk", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   --ds-font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --ds-font-serif: Newsreader, Georgia, serif;
 
@@ -624,7 +624,7 @@ html body.login-page {
   margin: 0 0 0.5rem;
 }
 .page-title {
-  font-family: Inter, "Inter Tight", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  font-family: "Hanken Grotesk", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
   font-weight: 300;
   font-size: 3.375rem;   /* ~54px desktop */
   letter-spacing: -0.03em;

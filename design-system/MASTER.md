@@ -3,6 +3,19 @@
 Documents the design tokens and component rules chosen for Round 1. This is
 documentation of direction, not a proposal to change it. Light theme only.
 
+## Typography
+
+| Role | Family | Weight | Size | Tracking | Leading |
+|------|--------|--------|------|----------|---------|
+| Page titles | Hanken Grotesk | 300 | ~54px desktop, ~36px phone | `-0.03em` | 1 |
+| Body / UI | Hanken Grotesk | 400 / 500 | 14–15px | — | — |
+| Small uppercase tracked labels | IBM Plex Mono / JetBrains Mono | — | 11px | `0.09em` | — |
+| Order codes | Monospace (IBM Plex Mono) | — | — | — | — |
+| Page description (one line under title) | Newsreader (serif) | — | 16px | — | — |
+| Summary values | Hanken Grotesk | 300 | — | `-0.04em` | — |
+
+Fonts load with `font-display: swap`; Google Fonts are preconnected; a sensible system fallback stack is kept.
+
 ## Palette
 
 | Role | Value | Usage |
