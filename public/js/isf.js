@@ -546,6 +546,265 @@ document.addEventListener('DOMContentLoaded', async () => {
     confirmModal.show();
   });
 
+  /* ---------- post to Discord ---------- */
+
+  const LONG_MONTHS = [
+    'January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December',
+  ];
+
+  const postDiscordBtn = document.getElementById('isfPostDiscord');
+  const postDiscordModalEl = document.getElementById('isfPostDiscordModal');
+  const postDiscordModal = new bootstrap.Modal(postDiscordModalEl);
+  const postDiscordAlreadyAnnounced = document.getElementById('isfPostDiscordAlreadyAnnounced');
+  const postDiscordAlreadyAnnouncedAt = document.getElementById('isfPostDiscordAnnouncedAt');
+  const postDiscordConfirmReannounce = document.getElementById('isfPostDiscordConfirmReannounce');
+  const postDiscordShareWarning = document.getElementById('isfPostDiscordShareWarning');
+  const postDiscordEnableSharing = document.getElementById('isfPostDiscordEnableSharing');
+  const postDiscordNotConfigured = document.getElementById('isfPostDiscordNotConfigured');
+  const postDiscordParcels = document.getElementById('isfPostDiscordParcels');
+  const postDiscordDueDate = document.getElementById('isfPostDiscordDueDate');
+  const postDiscordNoteCb = document.getElementById('isfPostDiscordNote');
+  const postDiscordMentionHereCb = document.getElementById('isfPostDiscordMentionHere');
+  const postDiscordMessage = document.getElementById('isfPostDiscordMessage');
+  const postDiscordCharCount = document.getElementById('isfPostDiscordCharCount');
+  const postDiscordCharWarn = document.getElementById('isfPostDiscordCharWarn');
+  const postDiscordResetMsg = document.getElementById('isfPostDiscordResetMsg');
+  const postDiscordPreview = document.getElementById('isfPostDiscordPreview');
+  const postDiscordSend = document.getElementById('isfPostDiscordSend');
+  const postDiscordSending = document.getElementById('isfPostDiscordSending');
+
+  let postDiscordConfigured = false;
+  let postDiscordUserEdited = false;
+  let postDiscordReannounceConfirmed = false;
+  let postDiscordSelectedParcels = new Set();
+  let postDiscordSheet = null;
+
+  async function loadDiscordConfigured() {
+    try {
+      const res = await fetch('/api/discord', { credentials: 'same-origin' });
+      if (res.ok) {
+        const data = await res.json();
+        postDiscordConfigured = Boolean(data.configured);
+        postDiscordBtn.classList.toggle('d-none', !postDiscordConfigured);
+      }
+    } catch {
+      postDiscordBtn.classList.add('d-none');
+    }
+  }
+
+  function dueDateText(dop) {
+    const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dop ?? ''));
+    if (!parts) return dop || 'TBA';
+    return `${LONG_MONTHS[Number(parts[2]) - 1].toUpperCase()} ${Number(parts[3])}, ${parts[1]}, 11:59 pm`;
+  }
+
+  function renderParcelChips(parcelCodes) {
+    postDiscordParcels.innerHTML = '';
+    parcelCodes.forEach((code) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'btn btn-sm' + (postDiscordSelectedParcels.has(code) ? ' btn-outline-secondary' : ' btn-light-soft');
+      chip.textContent = code;
+      chip.addEventListener('click', () => {
+        if (postDiscordSelectedParcels.has(code)) postDiscordSelectedParcels.delete(code);
+        else postDiscordSelectedParcels.add(code);
+        renderParcelChips(parcelCodes);
+        if (!postDiscordUserEdited) renderPostDiscordMessage();
+      });
+      postDiscordParcels.appendChild(chip);
+    });
+  }
+
+  function updatePostDiscordCharCount() {
+    const len = postDiscordMessage.value.length;
+    postDiscordCharCount.textContent = String(len);
+    const tooLong = len > 2000;
+    postDiscordCharWarn.classList.toggle('d-none', !tooLong);
+    postDiscordSend.disabled = tooLong || !postDiscordConfigured || !postDiscordHasLink() || (postDiscordSheet.announcedAt && !postDiscordReannounceConfirmed);
+    postDiscordPreview.textContent = postDiscordMessage.value;
+  }
+
+  function postDiscordHasLink() {
+    return Boolean(postDiscordSheet && postDiscordSheet.shareEnabled && postDiscordSheet.shareToken);
+  }
+
+  function postDiscordSheetLink() {
+    if (!postDiscordHasLink()) return '—';
+    return `${window.location.origin}/isf/${postDiscordSheet.shareToken}`;
+  }
+
+  function renderPostDiscordMessage() {
+    if (!postDiscordSheet) return;
+
+    const settings = SparkzStore.getSettings();
+    const methods = (settings.paymentMethods || []).filter((m) => m.enabled);
+    const paymentMethods = SparkzStore.formatPaymentMethods(settings);
+
+    const selectedParcels = [...postDiscordSelectedParcels].length
+      ? [...postDiscordSelectedParcels].join(', ')
+      : '—';
+
+    const due = postDiscordDueDate.value.trim() || dueDateText(postDiscordSheet.dop) || 'TBA';
+
+    const values = {
+      '{sheet_title}': postDiscordSheet.title,
+      '{due_date}': due,
+      '{dop}': postDiscordSheet.dop || 'TBA',
+      '{parcels}': selectedParcels,
+      '{payment_methods}': paymentMethods,
+      '{sheet_link}': postDiscordSheetLink(),
+    };
+
+    let text = SparkzStore.renderDiscordTemplate(
+      settings.discordTemplate || SparkzStore.DEFAULT_DISCORD_TEMPLATE,
+      values
+    );
+
+    if (postDiscordNoteCb.checked && postDiscordSheet.note) {
+      text += '\n' + postDiscordSheet.note;
+    }
+
+    if (postDiscordMentionHereCb.checked) {
+      text = '@here ' + text;
+    }
+
+    if (!postDiscordUserEdited) {
+      postDiscordMessage.value = text;
+    }
+    updatePostDiscordCharCount();
+  }
+
+  function openPostDiscordModal() {
+    postDiscordSheet = findSheet(activeId);
+    if (!postDiscordSheet) return;
+
+    postDiscordUserEdited = false;
+    postDiscordReannounceConfirmed = false;
+    postDiscordSelectedParcels = new Set(postDiscordSheet.parcelCodes || []);
+
+    postDiscordResetMsg.classList.add('d-none');
+    postDiscordMentionHereCb.checked = false;
+
+    const settings = SparkzStore.getSettings();
+    postDiscordDueDate.value = dueDateText(postDiscordSheet.dop);
+
+    renderParcelChips([...postDiscordSheet.parcelCodes || []]);
+    renderPostDiscordMessage();
+
+    // Not configured
+    postDiscordNotConfigured.classList.toggle('d-none', postDiscordConfigured);
+    postDiscordSend.disabled = !postDiscordConfigured;
+
+    // Already announced
+    const announcedAt = postDiscordSheet.announcedAt;
+    if (announcedAt) {
+      postDiscordAlreadyAnnouncedAt.textContent = announcedAt;
+      postDiscordAlreadyAnnounced.classList.remove('d-none');
+      postDiscordSend.disabled = true;
+    } else {
+      postDiscordAlreadyAnnounced.classList.add('d-none');
+    }
+
+    // Sharing / link
+    if (postDiscordHasLink()) {
+      postDiscordShareWarning.classList.add('d-none');
+    } else {
+      postDiscordShareWarning.classList.remove('d-none');
+      postDiscordSend.disabled = true;
+    }
+
+    postDiscordModal.show();
+  }
+
+  postDiscordBtn.addEventListener('click', openPostDiscordModal);
+
+  postDiscordDueDate.addEventListener('input', () => {
+    if (!postDiscordUserEdited) renderPostDiscordMessage();
+  });
+
+  postDiscordNoteCb.addEventListener('change', () => {
+    if (!postDiscordUserEdited) renderPostDiscordMessage();
+  });
+
+  postDiscordMentionHereCb.addEventListener('change', () => {
+    if (!postDiscordUserEdited) renderPostDiscordMessage();
+  });
+
+  postDiscordMessage.addEventListener('input', () => {
+    postDiscordUserEdited = true;
+    postDiscordResetMsg.classList.remove('d-none');
+    updatePostDiscordCharCount();
+  });
+
+  postDiscordResetMsg.addEventListener('click', (event) => {
+    event.preventDefault();
+    postDiscordUserEdited = false;
+    postDiscordResetMsg.classList.add('d-none');
+    renderPostDiscordMessage();
+  });
+
+  postDiscordConfirmReannounce.addEventListener('click', () => {
+    postDiscordReannounceConfirmed = true;
+    postDiscordAlreadyAnnounced.classList.add('d-none');
+    postDiscordSend.disabled = !postDiscordConfigured || !postDiscordHasLink() || (postDiscordMessage.value.length > 2000);
+  });
+
+  postDiscordEnableSharing.addEventListener('click', async () => {
+    const result = SparkzStore.setIsfSharing(activeId, true);
+    if (!result) return;
+    loadSheets();
+    postDiscordSheet = findSheet(activeId);
+    if (!postDiscordSheet) return;
+    postDiscordSelectedParcels = new Set(postDiscordSheet.parcelCodes || []);
+    renderParcelChips([...postDiscordSheet.parcelCodes || []]);
+    postDiscordShareWarning.classList.add('d-none');
+    renderPostDiscordMessage();
+    postDiscordSend.disabled = !postDiscordConfigured || (postDiscordMessage.value.length > 2000);
+    showToast('Sharing enabled — link is live.');
+  });
+
+  postDiscordSend.addEventListener('click', async () => {
+    const message = postDiscordMessage.value;
+    if (!message || !postDiscordConfigured) return;
+
+    postDiscordSend.disabled = true;
+    postDiscordSending.classList.remove('d-none');
+
+    try {
+      const res = await fetch('/api/discord/post', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sheetId: activeId,
+          message,
+          mentionHere: postDiscordMentionHereCb.checked,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        if (data.announcedAt) {
+          SparkzStore.setIsfAnnouncedAt(activeId, data.announcedAt);
+          loadSheets();
+        }
+        postDiscordModal.hide();
+        const extra = data.recorded ? '' : ' (announcement not recorded in app state)';
+        showToast(`ISF sheet posted to Discord (${data.parcelCount ?? 0} parcels announced).${extra}`);
+      } else {
+        postDiscordSend.disabled = false;
+        postDiscordSending.classList.add('d-none');
+        showToast('Failed to post to Discord: ' + (data.error || 'unknown error'), { variant: 'danger' });
+      }
+    } catch {
+      postDiscordSend.disabled = false;
+      postDiscordSending.classList.add('d-none');
+      showToast('Failed to post to Discord.', { variant: 'danger' });
+    }
+  });
+
+  loadDiscordConfigured();
+
   menuList.addEventListener('click', (event) => {
     const btn = event.target.closest('button');
     if (!btn) return;

@@ -416,6 +416,150 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
+  /* ---------- Discord announcements ---------- */
+
+  const discordWebhookUrl = document.getElementById('discordWebhookUrl');
+  const discordChannelLabel = document.getElementById('discordChannelLabel');
+  const discordWebhookStatus = document.getElementById('discordWebhookStatus');
+  const saveDiscordWebhook = document.getElementById('saveDiscordWebhook');
+  const testDiscordWebhook = document.getElementById('testDiscordWebhook');
+  const removeDiscordWebhook = document.getElementById('removeDiscordWebhook');
+  const discordTemplateInput = document.getElementById('discordTemplateInput');
+  const discordTemplatePreview = document.getElementById('discordTemplatePreview');
+  let discordConfigured = false;
+
+  async function loadDiscordStatus() {
+    try {
+      const res = await fetch('/api/discord', { credentials: 'same-origin' });
+      if (res.ok) {
+        const data = await res.json();
+        discordConfigured = Boolean(data.configured);
+        updateDiscordStatus(data);
+      }
+    } catch {
+      // server unreachable: leave status as-is
+    }
+  }
+
+  function updateDiscordStatus(data) {
+    if (data.configured) {
+      const label = data.channelLabel ? ` (${data.channelLabel})` : '';
+      discordWebhookStatus.textContent = `Webhook configured${label} (ends in ${data.webhookLast4}).`;
+      discordWebhookStatus.className = 'text-success small';
+      testDiscordWebhook.disabled = false;
+      removeDiscordWebhook.style.display = 'inline-block';
+    } else {
+      discordWebhookStatus.textContent = 'No webhook configured.';
+      discordWebhookStatus.className = 'text-muted small';
+      testDiscordWebhook.disabled = true;
+      removeDiscordWebhook.style.display = 'none';
+    }
+  }
+
+  saveDiscordWebhook.addEventListener('click', async () => {
+    const url = discordWebhookUrl.value.trim();
+    const label = discordChannelLabel.value.trim();
+    try {
+      const res = await fetch('/api/discord', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ webhook_url: url, channel_label: label }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        discordConfigured = data.configured;
+        updateDiscordStatus(data);
+        discordWebhookUrl.value = '';
+        discordChannelLabel.value = '';
+        showToast('Webhook URL saved.');
+      } else {
+        showToast('Failed to save webhook: ' + (data.error || 'unknown error'), { variant: 'danger' });
+      }
+    } catch {
+      showToast('Failed to save webhook URL.', { variant: 'danger' });
+    }
+  });
+
+  testDiscordWebhook.addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/discord/test', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ message: 'Sparkz Hub Discord webhook test message.' }),
+      });
+      if (res.ok) {
+        showToast('Test message sent to Discord.');
+      } else {
+        const data = await res.json();
+        showToast('Test failed: ' + (data.error || 'unknown error'), { variant: 'danger' });
+      }
+    } catch {
+      showToast('Failed to send test message.', { variant: 'danger' });
+    }
+  });
+
+  removeDiscordWebhook.addEventListener('click', async () => {
+    try {
+      const res = await fetch('/api/discord', {
+        method: 'DELETE',
+        credentials: 'same-origin',
+      });
+      if (res.ok) {
+        discordConfigured = false;
+        updateDiscordStatus({ configured: false, webhookLast4: null });
+        showToast('Webhook removed.');
+      } else {
+        showToast('Failed to remove webhook.', { variant: 'danger' });
+      }
+    } catch {
+      showToast('Failed to remove webhook.', { variant: 'danger' });
+    }
+  });
+
+  discordTemplateInput.value = settings.discordTemplate || SparkzStore.DEFAULT_DISCORD_TEMPLATE;
+
+  const discordSampleValues = {
+    '{sheet_title}': 'ISF sheet Nov 2026',
+    '{due_date}': 'NOVEMBER 28, 2026, 11:59 pm',
+    '{dop}': '2026-11-28',
+    '{parcels}': 'KR2-001, KR2-002',
+    '{payment_methods}': 'GCash — Juan Dela Cruz — 1234567890',
+    '{sheet_link}': 'https://hub.example.com/isf/abc123def456',
+  };
+  function renderDiscordPreview() {
+    discordTemplatePreview.textContent = SparkzStore.renderDiscordTemplate(discordTemplateInput.value, discordSampleValues);
+  }
+
+  document.getElementById('discordPlaceholderChips').innerHTML = SparkzStore.DISCORD_TEMPLATE_PLACEHOLDERS
+    .map((p) => `<button type="button" class="placeholder-chip" data-insert="${escapeHtml(p)}">${escapeHtml(p)}</button>`)
+    .join('');
+  document.getElementById('discordPlaceholderChips').addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-insert]');
+    if (!chip) return;
+    const { selectionStart: s, selectionEnd: end, value } = discordTemplateInput;
+    discordTemplateInput.value = value.slice(0, s) + chip.dataset.insert + value.slice(end);
+    discordTemplateInput.focus();
+    discordTemplateInput.setSelectionRange(s + chip.dataset.insert.length, s + chip.dataset.insert.length);
+    renderDiscordPreview();
+  });
+  discordTemplateInput.addEventListener('input', renderDiscordPreview);
+  renderDiscordPreview();
+
+  document.getElementById('saveDiscordTemplate').addEventListener('click', () => {
+    SparkzStore.updateSettings({ discordTemplate: discordTemplateInput.value });
+    showToast('Discord template saved.');
+  });
+  document.getElementById('resetDiscordTemplate').addEventListener('click', () => {
+    discordTemplateInput.value = SparkzStore.DEFAULT_DISCORD_TEMPLATE;
+    renderDiscordPreview();
+    SparkzStore.updateSettings({ discordTemplate: SparkzStore.DEFAULT_DISCORD_TEMPLATE });
+    showToast('Discord template reset to default.');
+  });
+
+  loadDiscordStatus();
+
   /* ---------- Server backups ---------- */
   const lastBackupEl = document.getElementById('lastBackupTime');
   const backupsListEl = document.getElementById('backupsList');

@@ -345,10 +345,7 @@ const Sparkz = (() => {
       if (i.description) parts.push(`(${i.description})`);
       return `• ${parts.join(' ')} × ${i.qty} — ${formatPeso(i.qty * i.price)}`;
     }).join('\n');
-    const enabled = (settings.paymentMethods || []).filter((m) => m.enabled);
-    const paymentMethods = enabled.length
-      ? enabled.map((m) => `${m.name} — ${m.accountName} — ${m.accountNumber}`).join('\n')
-      : '—';
+    const paymentMethods = SparkzStore.formatPaymentMethods(settings);
     const batch = entry.orderCode ? SparkzStore.getBatch(entry.orderCode) : null;
     const dopIso = entry.dop ?? (batch ? batch.dop : '');
     const postLink = entry.postLink ?? (batch ? batch.postLink : '');

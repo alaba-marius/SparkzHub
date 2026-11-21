@@ -69,6 +69,16 @@ Please send your proof of payment in your ticket. Thank you!`;
 
   const TEMPLATE_PLACEHOLDERS = ['{username}', '{order_code}', '{items}', '{total}', '{payment_status}', '{payment_methods}', '{dop}', '{fees}', '{post_link}', '{parcel_fee}'];
 
+/* Default Discord announcement template. Uses only text-safe placeholders — no
+   HTML, no user-controlled values reach innerHTML. */
+const DEFAULT_DISCORD_TEMPLATE = `ISF is now open for {parcels}
+Pay until {due_date}
+Check your total here: {sheet_link}
+{payment_methods}`;
+
+/* Discord announcement placeholders the renderer understands. */
+const DISCORD_TEMPLATE_PLACEHOLDERS = ['{sheet_title}', '{due_date}', '{dop}', '{parcels}', '{payment_methods}', '{sheet_link}'];
+
   /* Default ISF rates for a brand-new sheet when there is no previous sheet to
      copy from: PC is ₱20 per item, every other type is blank (null = no rate
      set for this type on the sheet). Keyed by ISF type id. */
@@ -103,6 +113,28 @@ Please send your proof of payment in your ticket. Thank you!`;
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
   }
 
+  /* Format enabled payment methods exactly like renderConfirmation: one per line,
+     `${name} — ${accountName} — ${accountNumber}`, joined with "\n", "—" if none. */
+  function formatPaymentMethods(settings) {
+    const enabled = (settings && settings.paymentMethods || []).filter((m) => m.enabled);
+    return enabled.length
+      ? enabled.map((m) => `${m.name} — ${m.accountName} — ${m.accountNumber}`).join('\n')
+      : '—';
+  }
+
+  /* Render a Discord announcement template by replacing placeholders with values.
+     Pure function: no DOM, no network, easy to unit-test. Only the documented
+     placeholders are replaced; anything else passes through unchanged. */
+  function renderDiscordTemplate(template, values) {
+    let text = String(template ?? '');
+    DISCORD_TEMPLATE_PLACEHOLDERS.forEach((key) => {
+      if (key in values) {
+        text = text.split(key).join(String(values[key] ?? ''));
+      }
+    });
+    return text;
+  }
+
   function seed() {
     return {
       settings: {
@@ -121,6 +153,7 @@ Please send your proof of payment in your ticket. Thank you!`;
         paymentMethods: [],
         paymentInstructions: '',
         confirmationTemplate: DEFAULT_TEMPLATE,
+        discordTemplate: DEFAULT_DISCORD_TEMPLATE,
         isfTypes: [...DEFAULT_ISF_TYPES],
         members: clone(DEFAULT_MEMBERS),
         autoBackup: false,
@@ -1023,6 +1056,16 @@ const getBuyerFee = (entry) => {
     return { shareEnabled: sheet.shareEnabled, shareToken: sheet.shareToken };
   }
 
+  /* Mark a sheet as announced in local state only (no server round-trip, no
+     revision clash). Used after a successful Discord post so the UI shows
+     "Already announced" immediately without a reload. */
+  function setIsfAnnouncedAt(sheetId, announcedAt) {
+    const sheet = state.isfSheets.find((s) => s.id === sheetId);
+    if (!sheet) return false;
+    sheet.announcedAt = announcedAt;
+    return true;
+  }
+
   /* New token; any previously handed-out link stops working. Sharing stays on.
      Returns { shareEnabled, shareToken } or null. */
   function regenerateIsfShareToken(sheetId) {
@@ -1347,6 +1390,10 @@ const getBuyerFee = (entry) => {
     entryTotal,
     itemCount,
     formatDate,
+    formatPaymentMethods,
+    renderDiscordTemplate,
+    DISCORD_TEMPLATE_PLACEHOLDERS,
+    DEFAULT_DISCORD_TEMPLATE,
     computeIsfSheet,
     normalizeUsername,
     getEntries: () => clone(state.entries),
@@ -1397,6 +1444,7 @@ const getBuyerFee = (entry) => {
     lockIsfSheet,
     unlockIsfSheet,
     setIsfSharing,
+    setIsfAnnouncedAt,
     regenerateIsfShareToken,
     getUnsheetedParcels,
     getBuyerIsfFee,

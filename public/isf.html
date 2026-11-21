@@ -35,6 +35,7 @@
               <ul class="dropdown-menu dropdown-menu-end" id="isfMenuList" aria-labelledby="isfMenu"></ul>
             </div>
             <button type="button" class="btn btn-light-soft d-none" id="isfShare" aria-label="Share ISF sheet"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>Share sheet</button>
+            <button type="button" class="btn btn-light-soft d-none" id="isfPostDiscord" aria-label="Post ISF sheet to Discord"><i class="bi bi-send me-1" aria-hidden="true"></i>Post to Discord</button>
           </div>
         </div>
 
@@ -228,6 +229,87 @@
         </div>
         <div class="modal-footer border-0">
           <button type="button" class="btn btn-light-soft px-4" data-bs-dismiss="modal">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Post ISF sheet to Discord -->
+  <div class="modal fade" id="isfPostDiscordModal" tabindex="-1" aria-labelledby="isfPostDiscordModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title h5 fw-semibold" id="isfPostDiscordModalLabel">Post to Discord</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <!-- Already announced notice -->
+          <div id="isfPostDiscordAlreadyAnnounced" class="alert alert-warning mb-3 d-none" role="alert">
+            <i class="bi bi-info-circle me-2" aria-hidden="true"></i>
+            <span id="isfPostDiscordAlreadyAnnouncedText">Already announced on <span id="isfPostDiscordAnnouncedAt"></span>.</span>
+            <button type="button" class="btn btn-sm btn-outline-warning ms-2" id="isfPostDiscordConfirmReannounce">Post anyway</button>
+          </div>
+
+          <!-- Sharing warning -->
+          <div id="isfPostDiscordShareWarning" class="alert alert-info mb-3 d-none" role="alert">
+            <i class="bi bi-link-slash me-2" aria-hidden="true"></i>
+            <span id="isfPostDiscordShareWarningText">This sheet is not shared yet, so there is no public link to include.</span>
+            <button type="button" class="btn btn-sm btn-primary ms-2" id="isfPostDiscordEnableSharing">Enable sharing</button>
+          </div>
+
+          <!-- Not configured -->
+          <div class="alert alert-info mb-3 d-none" id="isfPostDiscordNotConfigured">
+            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> A Discord webhook URL must be set in Settings &gt; Discord before posting.
+          </div>
+
+          <!-- Parcel chips -->
+          <div class="mb-3">
+            <label class="form-label" for="isfPostDiscordParcels">Parcels</label>
+            <p class="form-text small mb-2">Uncheck parcels to leave them out of the announcement.</p>
+            <div class="d-flex flex-wrap gap-1" id="isfPostDiscordParcels"></div>
+          </div>
+
+          <!-- Due date -->
+          <div class="mb-3">
+            <label class="form-label" for="isfPostDiscordDueDate">Due date</label>
+            <input type="text" class="form-control" id="isfPostDiscordDueDate" placeholder="e.g. NOVEMBER 28, 2026, 11:59 pm">
+          </div>
+
+          <!-- Checkboxes -->
+          <div class="mb-3">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="isfPostDiscordNote">
+              <label class="form-check-label" for="isfPostDiscordNote">Not all items included in this ISF</label>
+            </div>
+            <div class="form-check mt-2">
+              <input class="form-check-input" type="checkbox" id="isfPostDiscordMentionHere">
+              <label class="form-check-label" for="isfPostDiscordMentionHere">@here (mention channel)</label>
+            </div>
+          </div>
+
+          <!-- Message -->
+          <div class="mb-3">
+            <label class="form-label" for="isfPostDiscordMessage">Message</label>
+            <textarea class="form-control font-monospace" id="isfPostDiscordMessage" rows="8"></textarea>
+            <div class="mt-2 d-flex justify-content-between align-items-start">
+              <span id="isfPostDiscordCharCount">0</span> / 2000 characters
+              <a href="#" class="text-decoration-none small d-none" id="isfPostDiscordResetMsg">Reset message</a>
+            </div>
+            <span id="isfPostDiscordCharWarn" class="text-danger mt-1 small d-none">Too long - Discord will not send messages over 2000 characters.</span>
+          </div>
+
+          <!-- Preview panel -->
+          <div class="mb-3">
+            <div class="template-preview d-flex flex-column p-3 border rounded bg-dark text-white">
+              <div class="template-preview-head"><span class="avatar" aria-hidden="true">SZ</span><strong class="text-white">Sparkz Hub</strong> <span>Today at 9:41 PM</span></div>
+              <div id="isfPostDiscordPreview" class="flex-fill overflow-auto"></div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer border-0">
+          <button type="button" class="btn btn-light-soft px-4" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-primary px-4" id="isfPostDiscordSend" disabled>Post to Discord</button>
+          <span id="isfPostDiscordSending" class="text-muted small me-2 d-none">Sending…</span>
         </div>
       </div>
     </div>

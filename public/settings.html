@@ -35,6 +35,7 @@
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#members"><i class="bi bi-people" aria-hidden="true"></i>Members</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#payments"><i class="bi bi-wallet2" aria-hidden="true"></i>Payment</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#template"><i class="bi bi-chat-square-text" aria-hidden="true"></i>Order Confirmation</a></li>
+                <li class="nav-item"><a class="nav-link text-nowrap" href="#discord"><i class="bi bi-send" aria-hidden="true"></i>Discord</a></li>
                 <li class="nav-item"><a class="nav-link text-nowrap" href="#data"><i class="bi bi-database" aria-hidden="true"></i>Data & Backup</a></li>
               </ul>
             </nav>
@@ -155,6 +156,54 @@
               <div class="settings-footer">
                 <button type="button" class="btn btn-light-soft px-3" id="resetTemplate">Reset to default</button>
                 <button type="button" class="btn btn-primary px-4" id="saveTemplate">Save template</button>
+              </div>
+            </section>
+
+            <!-- Discord -->
+            <section class="card-soft settings-section" id="discord" aria-labelledby="discordHeading" hidden>
+              <div class="settings-section-head">
+                <span class="settings-icon" aria-hidden="true"><i class="bi bi-send"></i></span>
+                <div>
+                  <h2 id="discordHeading">Discord Announcements</h2>
+                  <p>Post ISF sheets to a Discord channel via webhook. The webhook URL is stored server-side and never exposed to the browser.</p>
+                </div>
+              </div>
+
+              <!-- Webhook configuration -->
+              <div class="mb-4">
+                <label class="form-label" for="discordWebhookUrl">Discord webhook URL</label>
+                <input type="text" class="form-control font-monospace" id="discordWebhookUrl" placeholder="https://discord.com/api/webhooks/...">
+                <p class="form-text mt-2">Enter a new webhook URL to set it. The full URL is never shown back in the UI.</p>
+                <label class="form-label mt-3" for="discordChannelLabel">Channel label (shown in status)</label>
+                <input type="text" class="form-control" id="discordChannelLabel" placeholder="e.g. #isf-announcements">
+                <p class="form-text mt-2">Optional label saved with the webhook.</p>
+                <div class="d-flex gap-2 mt-3">
+                  <button type="button" class="btn btn-primary px-4" id="saveDiscordWebhook">Save webhook URL</button>
+                  <button type="button" class="btn btn-outline-secondary px-4" id="testDiscordWebhook" disabled>Send test message</button>
+                </div>
+                <div id="discordWebhookStatus" class="mt-2"></div>
+                <button type="button" class="btn btn-outline-danger px-4 mt-2" id="removeDiscordWebhook" style="display:none">Remove webhook</button>
+              </div>
+
+              <!-- Announcement template -->
+              <div class="mb-4">
+                <div class="d-flex flex-wrap gap-2 mb-3" id="discordPlaceholderChips" aria-label="Insert placeholder"></div>
+                <label class="form-label" for="discordTemplateInput">Announcement template</label>
+                <textarea class="form-control font-monospace template-input" id="discordTemplateInput" rows="10"></textarea>
+                <p class="form-text mt-2">Placeholders: {sheet_title}, {due_date}, {dop}, {parcels}, {payment_methods}, {sheet_link}</p>
+                <div class="settings-footer">
+                  <button type="button" class="btn btn-light-soft px-3" id="resetDiscordTemplate">Reset to default</button>
+                  <button type="button" class="btn btn-primary px-4" id="saveDiscordTemplate">Save template</button>
+                </div>
+              </div>
+
+              <!-- Preview -->
+              <div class="mb-4">
+                <label class="form-label d-block">Preview <span class="text-muted fw-normal">(sample values)</span></label>
+                <div class="template-preview flex-fill d-flex flex-column p-3 border rounded bg-light">
+                  <div class="template-preview-head"><span class="avatar" aria-hidden="true">SZ</span><strong class="text-white">Sparkz Hub</strong> <span>Today at 9:41 PM</span></div>
+                  <div id="discordTemplatePreview" class="flex-fill overflow-auto"></div>
+                </div>
               </div>
             </section>
 

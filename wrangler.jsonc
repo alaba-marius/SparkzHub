@@ -4,7 +4,10 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-11-14",
   "vars": {
-    "ADMIN_USERNAME": "sparkzAdmin"
+    "ADMIN_USERNAME": "sparkzAdmin",
+    // Set to "1" to allow Discord test posts to localhost/private webhooks.
+    // Off by default so the test endpoint cannot probe internal services.
+    "DISCORD_TEST_ALLOW_LOCAL": "0"
   },
   "assets": {
     "directory": "./public",

@@ -138,6 +138,23 @@ async function handleApi(request, env, url, lower) {
     return handlePhotos(request, env, session, url);
   }
 
+  if (lower === '/api/discord') {
+    if (request.method === 'GET') return handleDiscordGet(env);
+    if (request.method === 'PUT') return handleDiscordPut(request, env, session);
+    if (request.method === 'DELETE') return handleDiscordDelete(env, session);
+    return json({ error: 'method_not_allowed' }, 405);
+  }
+
+  if (lower === '/api/discord/test') {
+    if (request.method === 'POST') return handleDiscordTest(request, env, session);
+    return json({ error: 'method_not_allowed' }, 405);
+  }
+
+  if (lower === '/api/discord/post') {
+    if (request.method === 'POST') return handleDiscordPost(request, env, session);
+    return json({ error: 'method_not_allowed' }, 405);
+  }
+
   return json({ error: 'not_found' }, 404);
 }
 
@@ -668,7 +685,273 @@ function parsePhotoDimension(value) {
   return n;
 }
 
-const round2 = (value) => Math.round((Number(value) || 0) * 100) / 100;
+/* ---------- Discord webhook (ISF announcements) ---------- */
+
+/* Discord webhook URL: https://discord.com/api/webhooks/<id>/<token>
+   (ptb/canary subdomains and the legacy discordapp.com host also allowed). */
+const DISCORD_WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+$/;
+
+/* Allow localhost/127.0.0.1 webhooks only when DISCORD_TEST_ALLOW_LOCAL=1,
+   so a fake local webhook server can be used for testing. Off by default. */
+function validateDiscordWebhookUrl(value, allowLocal = false) {
+  if (typeof value !== 'string') return false;
+  if (DISCORD_WEBHOOK_RE.test(value)) return true;
+  if (allowLocal) {
+    try {
+      const url = new URL(value);
+      if ((url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '::1')
+        && (url.protocol === 'http:' || url.protocol === 'https:')) {
+        return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
+/* Mask a webhook URL so it can be shown in the UI without revealing the token. */
+function maskWebhookUrl(url) {
+  if (!url) return null;
+  const last = url.slice(-6);
+  return `…${last}`;
+}
+
+/* True when the URL points at localhost or a private IP range — these are
+   rejected for test posts unless DISCORD_TEST_ALLOW_LOCAL is set to "1". */
+function isLocalOrPrivateUrl(value) {
+  try {
+    const host = new URL(value).hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+    if (host.startsWith('192.168.') || host.startsWith('10.') || host.startsWith('172.')) return true;
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+async function handleDiscordGet(env) {
+  const row = await env.DB.prepare('select webhook_url, channel_label from discord_config where id = 1').first();
+  const url = row && typeof row.webhook_url === 'string' ? row.webhook_url : '';
+  const allowLocal = (env.DISCORD_TEST_ALLOW_LOCAL || '') === '1';
+  const configured = validateDiscordWebhookUrl(url, allowLocal);
+  return json({
+    configured,
+    webhookLast4: configured ? maskWebhookUrl(url) : null,
+    channelLabel: row && typeof row.channel_label === 'string' ? row.channel_label : '',
+  });
+}
+
+async function handleDiscordPut(request, env, session) {
+  if (!request.headers.get('content-type')?.includes('application/json')) {
+    return json({ error: 'bad_request' }, 400);
+  }
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'bad_request' }, 400); }
+
+  const webhookUrl = String(body?.webhook_url ?? '').trim();
+  const channelLabel = String(body?.channel_label ?? '').trim();
+  const allowLocal = (env.DISCORD_TEST_ALLOW_LOCAL || '') === '1';
+  if (webhookUrl !== '' && !validateDiscordWebhookUrl(webhookUrl, allowLocal)) {
+    return json({ error: 'invalid_webhook_url' }, 400);
+  }
+
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    'insert or replace into discord_config (id, webhook_url, channel_label, updated_at, updated_by) values (1, ?, ?, ?, ?)'
+  ).bind(webhookUrl, channelLabel, now, session.username).run();
+
+  return json({
+    ok: true,
+    configured: webhookUrl !== '',
+    webhookLast4: webhookUrl ? maskWebhookUrl(webhookUrl) : null,
+    channelLabel,
+  });
+}
+
+async function handleDiscordDelete(env, session) {
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    'insert or replace into discord_config (id, webhook_url, updated_at, updated_by) values (1, ?, ?, ?)'
+  ).bind('', now, session.username).run();
+  return json({ ok: true });
+}
+
+/* Send a message to the configured Discord webhook.
+   mentionHere: when true, allowed_mentions includes 'everyone' and the content
+   must start with @here. Returns { ok } or { error, friendly, status, retryAfter? }. */
+async function postToDiscord(webhookUrl, content, mentionHere = false) {
+  const MAX_LENGTH = 2000;
+  if (content.length > MAX_LENGTH) {
+    return { error: 'message_too_long', friendly: 'Message is over 2000 characters — Discord will not send it.', status: 400 };
+  }
+
+  const allowedMentions = mentionHere ? { parse: ['everyone'] } : { parse: [] };
+
+  let res;
+  try {
+    res = await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ content, allowed_mentions: allowedMentions }),
+    });
+  } catch {
+    return { error: 'network_error', friendly: 'Could not reach Discord. Check the webhook URL and try again.', status: 502 };
+  }
+
+  if (res.ok) return { ok: true };
+
+  if (res.status === 401 || res.status === 404) {
+    return {
+      error: 'webhook_invalid',
+      friendly: 'That webhook no longer exists. Create a new one in Discord and save it in Settings.',
+      status: 400,
+    };
+  }
+  if (res.status === 429) {
+    let retryAfter = 0;
+    try {
+      const header = res.headers.get('Retry-After');
+      if (header) {
+        retryAfter = Number(header);
+      }
+    } catch {}
+    if (!retryAfter) {
+      try {
+        const body = await res.json();
+        retryAfter = Number(body.retry_after) || 0;
+      } catch {}
+    }
+    retryAfter = Math.ceil(retryAfter);
+    return {
+      error: 'rate_limited',
+      friendly: retryAfter > 0
+        ? `Discord is rate limiting. Try again in ${retryAfter} seconds.`
+        : 'Discord is rate limiting. Try again later.',
+      status: 429,
+      retryAfter,
+    };
+  }
+  return { error: `discord_${res.status}`, friendly: `Discord returned ${res.status}.`, status: res.status >= 500 ? 502 : 400 };
+}
+
+async function handleDiscordTest(request, env, session) {
+  if (!request.headers.get('content-type')?.includes('application/json')) {
+    return json({ error: 'bad_request' }, 400);
+  }
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'bad_request' }, 400); }
+
+  const row = await env.DB.prepare('select webhook_url from discord_config where id = 1').first();
+  const webhookUrl = row && typeof row.webhook_url === 'string' ? row.webhook_url : '';
+  const allowLocal = (env.DISCORD_TEST_ALLOW_LOCAL || '') === '1';
+  if (!validateDiscordWebhookUrl(webhookUrl, allowLocal)) {
+    return json({ error: 'webhook_not_configured' }, 400);
+  }
+
+  /* Local/private webhooks are blocked by default so a test can't be used to
+     probe internal services. Set DISCORD_TEST_ALLOW_LOCAL=1 to allow them. */
+  if (isLocalOrPrivateUrl(webhookUrl) && !allowLocal) {
+    return json({ error: 'local_webhook_not_allowed' }, 403);
+  }
+
+  const message = typeof body.message === 'string' && body.message.trim() !== ''
+    ? body.message.trim()
+    : 'Sparkz Hub Discord webhook test message.';
+
+  const result = await postToDiscord(webhookUrl, message);
+  if (result.error) return json({ error: result.error }, result.status);
+  return json({ ok: true });
+}
+
+async function handleDiscordPost(request, env, session) {
+  if (!request.headers.get('content-type')?.includes('application/json')) {
+    return json({ error: 'bad_request' }, 400);
+  }
+  let body;
+  try { body = await request.json(); } catch { return json({ error: 'bad_request' }, 400); }
+
+  const sheetId = typeof body.sheetId === 'string' ? body.sheetId.trim() : '';
+  const message = typeof body.message === 'string' ? body.message : '';
+  const mentionHere = Boolean(body.mentionHere);
+  if (!sheetId || !message) return json({ error: 'bad_request' }, 400);
+
+  if (mentionHere && !message.trim().startsWith('@here')) {
+    return json({ error: 'bad_request', friendly: '@here mentions must start with @here.' }, 400);
+  }
+
+  const row = await env.DB.prepare('select webhook_url from discord_config where id = 1').first();
+  const webhookUrl = row && typeof row.webhook_url === 'string' ? row.webhook_url : '';
+  const allowLocal = (env.DISCORD_TEST_ALLOW_LOCAL || '') === '1';
+  if (!validateDiscordWebhookUrl(webhookUrl, allowLocal)) {
+    return json({ error: 'webhook_not_configured' }, 400);
+  }
+
+  /* Look up the sheet before posting so we never hit Discord for an unknown sheet. */
+  const doc = await readAppState(env);
+  if (!doc) return json({ error: 'not_found' }, 404);
+  const sheet = (doc.state.isfSheets || []).find((s) => s.id === sheetId);
+  if (!sheet) return json({ error: 'not_found' }, 404);
+
+  if (isLocalOrPrivateUrl(webhookUrl) && !allowLocal) {
+    return json({ error: 'local_webhook_not_allowed', friendly: 'Local webhooks are not allowed.' }, 403);
+  }
+
+  /* Post to Discord first. If Discord accepts, record the announcement in app state. */
+  const result = await postToDiscord(webhookUrl, message, mentionHere);
+  if (result.error) {
+    return json({ error: result.friendly || result.error, recorded: false }, result.status);
+  }
+
+  /* Mark the sheet as announced in app state (revision-checked save). Never fail the post
+     because of this: if recording fails, return ok:true with recorded:false. */
+  let recorded = false;
+  let announcedAt = null;
+  try {
+    const now = new Date().toISOString();
+    recorded = await announceIsfInState(env, sheetId, now);
+    announcedAt = recorded ? now : null;
+  } catch {
+    // Discord accepted the message; recording failure is non-fatal.
+  }
+
+  return json({
+    ok: true,
+    recorded,
+    announcedAt,
+    parcelCount: (sheet && sheet.parcelCodes || []).length,
+  });
+}
+
+/* Record the announcement timestamp on the sheet in app state, using the same
+   revision-checked save as /api/state. Returns true on success, false on conflict
+   or if the sheet isn't found. Never throws. */
+async function announceIsfInState(env, sheetId, announcedAt) {
+  const doc = await readAppState(env);
+  if (!doc) return false;
+  const sheets = doc.state.isfSheets || [];
+  const sheet = sheets.find((s) => s.id === sheetId);
+  if (!sheet) return false;
+  sheet.announcedAt = announcedAt;
+
+  const now = new Date().toISOString();
+  const current = await env.DB.prepare('select revision from app_state where id = 1').first();
+  const baseRevision = current ? current.revision : 0;
+  const stateJson = JSON.stringify(doc.state);
+
+  let result;
+  if (baseRevision === 0) {
+    result = await env.DB.prepare(
+      'insert into app_state (id, state_json, revision, updated_at, updated_by) ' +
+      'select 1, ?, 1, ?, ? where not exists (select 1 from app_state where id = 1)'
+    ).bind(stateJson, now, 'system').run();
+  } else {
+    result = await env.DB.prepare(
+      'update app_state set state_json = ?, revision = revision + 1, updated_at = ?, updated_by = ? ' +
+      'where id = 1 and revision = ?'
+    ).bind(stateJson, now, 'system', baseRevision).run();
+  }
+  return result.meta.changes === 1;
+}
+
 
 /* Long month names, uppercase — same formatting the Excel export uses for its
    DOP row, plus the end-of-day deadline time. */
