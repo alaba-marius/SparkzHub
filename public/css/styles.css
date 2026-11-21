@@ -112,6 +112,12 @@ body {
     var(--ds-bg);
   -webkit-font-smoothing: antialiased;
 }
+/* Fix 3: Login page sky haze (inline style in login.html has lower specificity than html body.login-page) */
+html body.login-page {
+  background:
+    radial-gradient(ellipse at 50% -10%, var(--ds-haze) 0, transparent 70%) no-repeat top / 100% 360px fixed,
+    var(--ds-bg);
+}
 
 .text-muted { color: var(--sz-muted) !important; }
 .min-w-0 { min-width: 0; }
@@ -2722,6 +2728,11 @@ button.toast-action {
   background: transparent;
 }
 .isf-public-tab:hover { color: var(--ds-ink); }
+/* Fix 1: Total tab underline on first load (no hash) */
+.isf-public-tabs:not(:has(.isf-public-tab.active)) .isf-public-tab:first-child {
+  color: var(--ds-brand-deep);
+  border-bottom-color: var(--ds-brand-deep);
+}
 .isf-public-breakdown-block {
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius);
@@ -2961,6 +2972,23 @@ button.toast-action {
   .isf-public-table-desktop table,
   .isf-public-breakdown-table table {
     min-width: 600px;
+  }
+  /* Fix long username/claimer name on phone — Total & Breakdown tabs */
+  .isf-public-card > .d-flex.justify-content-between {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .isf-public-card > .d-flex.justify-content-between > .fw-semibold {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    flex: 1 1 auto;
+  }
+  .isf-public-card > .d-flex.justify-content-between > .isf-public-status-badge {
+    flex-shrink: 0;
+  }
+  .isf-public-claimer-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 
