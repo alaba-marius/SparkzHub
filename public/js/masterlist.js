@@ -146,6 +146,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     skeleton: SKELETON,
     onReady() {
       content.classList.remove('d-none');
+      if (!sessionStorage.getItem('sz-motion-seen')) {
+        content.classList.add('sz-animate-in');
+        sessionStorage.setItem('sz-motion-seen', '1');
+      }
       content.setAttribute('aria-busy', 'false');
     },
     onError() {
@@ -158,11 +162,16 @@ document.addEventListener('DOMContentLoaded', async () => {
   retryBtn.addEventListener('click', () => {
     errorEl.classList.add('d-none');
     content.setAttribute('aria-busy', 'true');
+    content.classList.remove('sz-animate-in');
     const r = Sparkz.skeletonLoader({
       container: skeleton,
       skeleton: SKELETON,
       onReady() {
         content.classList.remove('d-none');
+        if (!sessionStorage.getItem('sz-motion-seen')) {
+          content.classList.add('sz-animate-in');
+          sessionStorage.setItem('sz-motion-seen', '1');
+        }
         content.setAttribute('aria-busy', 'false');
         populateFilters();
         render();
@@ -184,9 +193,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   } catch {
     skel.fail();
   }
-
-  /* Remove first-load class after ~1.3s so the fade-in plays once. */
-  setTimeout(() => document.documentElement.classList.remove('sz-first-load'), 1300);
 
   const collapsed = new Set();
   let firstRender = true;

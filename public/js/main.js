@@ -792,11 +792,13 @@ const Sparkz = (() => {
      Call AFTER content is revealed (d-none removed). Reads final text
      from the element at call time. Keeps prefix/suffix/decimals exactly.
      Non-numeric, "—", or 0 values are not animated.
+     Only runs while html.sz-first-load is present (first visit per tab).
      Accessibility: final value in aria-label on visual layer; screen
      readers get final text at once. */
   function countUp(el) {
     const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return;
+    const isFirstLoad = el.closest('.sz-animate-in') !== null;
+    if (prefersReduced || !isFirstLoad) return;
 
     const text = (el.textContent || '').trim();
     if (!text || text === '—') return;

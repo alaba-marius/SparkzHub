@@ -1,0 +1,20 @@
+Masterlist @200ms: [1, 1, 1, 1]
+Masterlist @600ms: [1, 1, 1, 1]
+Masterlist @1500ms: [1, 1, 1, 1]
+Masterlist @3000ms: [1, 1, 1, 1]
+Screenshot saved: screenshot-masterlist-3s.png
+Masterlist tile values: [₱0.00, ₱0.00, 0 parcels, —]
+ISF @200ms: []
+ISF @600ms: []
+ISF @1500ms: []
+ISF @3000ms: []
+Screenshot saved: screenshot-isf-3s.png
+ISF stat values: []
+ISF second load @100ms: []
+Masterlist third load @100ms: [1, 1, 1, 1]
+New context @200ms: [1, 1, 1, 1]
+New context @3000ms: [1, 1, 1, 1]
+Reduced motion @100ms: [1, 1, 1, 1]
+Reduced motion running animations: 0
+Horizontal scroll at 390px: false
+Console errors: 1

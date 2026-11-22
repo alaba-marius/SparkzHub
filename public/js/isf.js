@@ -162,6 +162,10 @@ async function init() {
       skeleton: ISF_SKELETON,
       onReady() {
         content.classList.remove('d-none');
+        if (!sessionStorage.getItem('sz-motion-seen')) {
+          content.classList.add('sz-animate-in');
+          sessionStorage.setItem('sz-motion-seen', '1');
+        }
         errorEl.classList.add('d-none');
       },
       onError() {
@@ -385,7 +389,6 @@ async function init() {
         skeleton.innerHTML = '';
         skeleton.classList.add('d-none');
         skeleton.setAttribute('aria-hidden', 'true');
-        setTimeout(() => document.documentElement.classList.remove('sz-first-load'), 1300);
       }
       return false;
     }
@@ -393,6 +396,10 @@ async function init() {
     saveLast(activeId);
     emptyNoSheets.classList.add('d-none');
     view.classList.remove('d-none');
+    if (!sessionStorage.getItem('sz-motion-seen')) {
+      view.classList.add('sz-animate-in');
+      sessionStorage.setItem('sz-motion-seen', '1');
+    }
     menuBtn.classList.remove('d-none');
     sheetSelect.classList.remove('d-none');
     newSheetBtn.classList.remove('d-none');
@@ -404,7 +411,6 @@ async function init() {
       skeleton.innerHTML = '';
       skeleton.classList.add('d-none');
       skeleton.setAttribute('aria-hidden', 'true');
-      setTimeout(() => document.documentElement.classList.remove('sz-first-load'), 1300);
     }
 
     const sheet = findSheet(activeId);
@@ -480,7 +486,7 @@ async function init() {
     tableEl.classList.toggle('d-none', !hasBuyers);
     emptySheet.classList.toggle('d-none', hasBuyers);
 
-    /* First-render: count-up stat tiles, remove first-load class */
+    /* First-render: count-up stat tiles */
     if (firstRender) {
       firstRender = false;
       /* Animate the 5 stat values */
@@ -489,8 +495,6 @@ async function init() {
       Sparkz.countUp(document.getElementById('statTotalIsf'));
       Sparkz.countUp(document.getElementById('statCollectedIsf'));
       Sparkz.countUp(document.getElementById('statOutstandingIsf'));
-      /* Remove first-load class after ~1.3s (allows stagger + fade to complete) */
-      setTimeout(() => document.documentElement.classList.remove('sz-first-load'), 1300);
     }
   }
 
