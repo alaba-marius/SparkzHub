@@ -383,9 +383,8 @@ async function init() {
       newSheetBtn.classList.add('d-none');
       shareBtn.classList.add('d-none');
       document.getElementById('isfPhotosSection').innerHTML = '';
-      /* Hide skeleton on first render */
+      /* Hide skeleton on first render (no sheets path) */
       if (firstRender) {
-        firstRender = false;
         skeleton.innerHTML = '';
         skeleton.classList.add('d-none');
         skeleton.setAttribute('aria-hidden', 'true');
@@ -405,9 +404,8 @@ async function init() {
     newSheetBtn.classList.remove('d-none');
     shareBtn.classList.remove('d-none');
 
-    /* Hide skeleton on first render */
+    /* Hide skeleton on first render (sheet view path) */
     if (firstRender) {
-      firstRender = false;
       skeleton.innerHTML = '';
       skeleton.classList.add('d-none');
       skeleton.setAttribute('aria-hidden', 'true');
@@ -433,8 +431,6 @@ async function init() {
     renderPhotos(sheet);
     renderStats(viewData.totals);
     buyersCountEl.textContent = `${viewData.totals.buyerCount} buyer${viewData.totals.buyerCount === 1 ? '' : 's'}`;
-
-    return true;
 
     /* All-paid nudge: offer to archive the sheet's parcels, once per transition
        into the all-paid state (remembered in sessionStorage so it doesn't spam).
@@ -486,16 +482,17 @@ async function init() {
     tableEl.classList.toggle('d-none', !hasBuyers);
     emptySheet.classList.toggle('d-none', hasBuyers);
 
-    /* First-render: count-up stat tiles */
-    if (firstRender) {
+    /* First-render: count-up stat tiles (runs once when content has .sz-animate-in) */
+    if (firstRender && view.classList.contains('sz-animate-in')) {
       firstRender = false;
-      /* Animate the 5 stat values */
       Sparkz.countUp(document.getElementById('statBuyers'));
       Sparkz.countUp(document.getElementById('statPCs'));
       Sparkz.countUp(document.getElementById('statTotalIsf'));
       Sparkz.countUp(document.getElementById('statCollectedIsf'));
       Sparkz.countUp(document.getElementById('statOutstandingIsf'));
     }
+
+    return true;
   }
 
   /* ---------- sheet actions ---------- */
