@@ -79,10 +79,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const SKELETON = `
     <div class="row g-3 mb-4">
-      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary"></div></div>
-      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary"></div></div>
-      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary"></div></div>
-      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary" style="padding:1rem 1.25rem;"><div class="sk" style="width:45%;height:10px;margin-bottom:0.25rem;"></div><div class="sk" style="width:70%;height:24px;"></div></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary" style="padding:1rem 1.25rem;"><div class="sk" style="width:45%;height:10px;margin-bottom:0.25rem;"></div><div class="sk" style="width:70%;height:24px;"></div></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary" style="padding:1rem 1.25rem;"><div class="sk" style="width:45%;height:10px;margin-bottom:0.25rem;"></div><div class="sk" style="width:70%;height:24px;"></div></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary" style="padding:1rem 1.25rem;"><div class="sk" style="width:45%;height:10px;margin-bottom:0.25rem;"></div><div class="sk" style="width:70%;height:24px;"></div></div></div>
     </div>
     <section class="card-soft filter-bar mb-4 sk-filter" style="min-height:160px;">
       <div class="sk" style="height:40px;width:60%;"></div>
