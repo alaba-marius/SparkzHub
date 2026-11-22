@@ -679,9 +679,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         body: 'Current data is saved as a backup first.',
         label: 'Restore',
         onConfirm: async () => {
-          // SparkzStore does not expose pending saves; wait in case one is in flight.
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          try {
+          const saved = await SparkzStore.whenSaved();
+            if (!saved) {
+              showToast("Couldn't save your latest changes first. Try again.", { variant: 'danger' });
+              return;
+            }
+            try {
             const res = await fetch(`/api/backups/${id}/restore`, {
               method: 'POST',
               credentials: 'same-origin',

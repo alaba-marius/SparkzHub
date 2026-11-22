@@ -318,7 +318,8 @@ async function init() {
       group.forEach((item) => {
         const checked = selected.includes(item.code);
         const untickable = item.archived || disabled;
-        html += `<li><label class="dropdown-item d-flex align-items-center gap-2 py-2 mb-0"><input type="checkbox" value="${escapeHtml(item.code)}"${checked ? ' checked' : ''}${untickable ? ' disabled' : ''}><span>${escapeHtml(item.code)}${item.archived ? ' <span class="archived-badge">Archived</span>' : ''}</span></label></li>`;
+        const checkboxId = `parcel-picker-${item.code}`;
+        html += `<li><label class="dropdown-item d-flex align-items-center gap-2 py-2 mb-0" for="${checkboxId}"><input type="checkbox" id="${checkboxId}" value="${escapeHtml(item.code)}"${checked ? ' checked' : ''}${untickable ? ' disabled' : ''}><span>${escapeHtml(item.code)}${item.archived ? ' <span class="archived-badge">Archived</span>' : ''}</span></label></li>`;
       });
     });
     if (archived.length && !archivedRevealed) {

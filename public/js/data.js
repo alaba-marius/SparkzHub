@@ -481,6 +481,7 @@ const DISCORD_TEMPLATE_PLACEHOLDERS = ['{sheet_title}', '{due_date}', '{dop}', '
   let inFlight = false;
   let pending = null; // { state } snapshot awaiting the server
   let keepaliveNext = false; // true when the next flush may outlive the page
+  let saveWaiters = []; // [{ resolve: (success: boolean) => void }] notified when a save attempt finishes
 
   function showServerUnavailable() {
     document.body.textContent = '';
@@ -593,13 +594,50 @@ const DISCORD_TEMPLATE_PLACEHOLDERS = ['{sheet_title}', '{due_date}', '{dop}', '
       // network failure: success stays false -> retry
     }
     inFlight = false;
+    const willRetry = !success && !conflictLocked && !localOnly;
     if (!success) {
       pending = { state: clone(state) };
-      scheduleRetry();
+      if (willRetry) scheduleRetry();
+    }
+    // Notify waiters when this save attempt finishes (success or final failure)
+    if (saveWaiters.length) {
+      const waiters = saveWaiters;
+      saveWaiters = [];
+      const finalSuccess = success && !willRetry && !conflictLocked && !(localOnly && pending);
+      waiters.forEach((w) => w.resolve(finalSuccess));
     }
     if (pending && !persistTimer && !retryTimer && !inFlight && !conflictLocked && !localOnly) {
       persistTimer = setTimeout(flushPending, 0);
     }
+  }
+
+  /* Wait for all pending saves to complete. Returns true if the last save
+     succeeded (HTTP 200) and nothing is pending; false on 409, local-only
+     with unsynced changes, or if saves fail after ~5s of retries. */
+  async function whenSaved() {
+    if (conflictLocked) return false;
+    if (localOnly && pending) return false;
+    // Nothing pending, nothing in flight, no retry scheduled -> already saved
+    if (!pending && !inFlight && !retryTimer) return true;
+
+    // If a debounced save is pending but not yet sent, send it now
+    if (pending && !inFlight && !retryTimer && persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+      flushPending();
+    }
+
+    // Wait for the current or next save attempt to finish
+    return new Promise((resolve) => {
+      const timeout = setTimeout(() => {
+        // Timeout after ~5s: remove this waiter if still registered
+        const idx = saveWaiters.indexOf(waiter);
+        if (idx !== -1) saveWaiters.splice(idx, 1);
+        resolve(false);
+      }, 5500);
+      const waiter = { resolve: (ok) => { clearTimeout(timeout); resolve(ok); } };
+      saveWaiters.push(waiter);
+    });
   }
 
   function scheduleRetry() {
@@ -1149,8 +1187,6 @@ const getBuyerFee = (entry) => {
     return { available, archived };
   }
 
-  /* Fully paid: at least one parcel on the sheet, at least one non-cancelled
-     buyer row, and every row is Paid. Locked sheets read their frozen snapshot. */
   function isSheetFullyPaid(sheetId) {
     const sheet = (state.isfSheets || []).find((s) => s.id === sheetId);
     const codes = sheet ? new Set(sheet.parcelCodes || []) : null;
@@ -1537,6 +1573,7 @@ const getBuyerFee = (entry) => {
     exportBackup,
     importBackup,
     reset,
+    whenSaved,
     get ready() { return ready; },
     reload,
     showServerUnavailable,
