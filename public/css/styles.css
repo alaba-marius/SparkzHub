@@ -2638,12 +2638,172 @@ button.toast-action {
   }
 }
 
+/* =========================================================
+   MOTION + LOADING POLISH
+   ========================================================= */
+
+:root {
+  /* Motion tokens */
+  --motion-ease: cubic-bezier(.2,.7,.2,1);
+  --motion-fade-dur: 320ms;
+  --motion-stagger: 50ms;
+  --motion-count-dur: 750ms;
+  --motion-collapse-dur: 240ms;
+  --motion-toast-dur: 260ms;
+  --motion-skeleton-delay: 350ms;
+  --motion-skeleton-fade: 250ms;
+  --motion-shimmer-dur: 1.6s;
+}
+
+/* ---------- 1. FIRST-LOAD FADE-IN ---------- */
+/* Elements that should animate on first load only */
+.sz-first-load-target {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity var(--motion-fade-dur) var(--motion-ease),
+              transform var(--motion-fade-dur) var(--motion-ease);
+}
+
+html.sz-first-load .sz-first-load-target {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Stagger delays for tiles */
+html.sz-first-load .sz-first-load-target:nth-child(1) { transition-delay: 50ms; }
+html.sz-first-load .sz-first-load-target:nth-child(2) { transition-delay: 100ms; }
+html.sz-first-load .sz-first-load-target:nth-child(3) { transition-delay: 150ms; }
+html.sz-first-load .sz-first-load-target:nth-child(4) { transition-delay: 200ms; }
+html.sz-first-load .sz-first-load-target:nth-child(5) { transition-delay: 250ms; }
+html.sz-first-load .sz-first-load-target:nth-child(6) { transition-delay: 300ms; }
+
+/* Filter box and first card start later (~250-320ms) */
+html.sz-first-load .sz-first-load-filter { transition-delay: 250ms; }
+html.sz-first-load .sz-first-load-card { transition-delay: 320ms; }
+
+/* ISF page specific */
+html.sz-first-load .sz-first-load-stats { transition-delay: 50ms; }
+html.sz-first-load .sz-first-load-sheet-head { transition-delay: 250ms; }
+html.sz-first-load .sz-first-load-table { transition-delay: 320ms; }
+
+/* ---------- 2. COUNT-UP ---------- */
+/* The count-up is driven by JS helper. Visual layer uses aria-hidden. */
+.sz-countup-visual { display: inline; }
+.sz-countup-final { display: none; }
+
+/* ---------- 3. PARCEL CARD EXPAND / COLLAPSE ---------- */
+.collapsing {
+  transition: height var(--motion-collapse-dur) var(--motion-ease) !important;
+}
+.batch-toggle .chevron {
+  transition: transform var(--motion-collapse-dur) var(--motion-ease);
+}
+
+/* ---------- 4. TOASTS SLIDE IN ---------- */
+.sz-toast,
+.toast {
+  opacity: 0;
+  transform: translateX(24px);
+  animation: sz-toast-in var(--motion-toast-dur) var(--motion-ease) forwards;
+}
+@keyframes sz-toast-in {
+  to { opacity: 1; transform: translateX(0); }
+}
+
+/* ---------- 5. CALMER LOADING STATE ---------- */
+/* Skeleton doesn't appear for first ~350ms */
+#masterlistSkeleton:not(.d-none),
+#isfSkeleton:not(.d-none) {
+  animation: sz-sk-in var(--motion-skeleton-fade) ease var(--motion-skeleton-delay) both;
+}
+@keyframes sz-sk-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Restyled skeleton placeholders */
+.sk {
+  background: #EEF2F5;
+  border-radius: var(--ds-radius);
+  position: relative;
+  overflow: hidden;
+}
+.sk::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.6), transparent);
+  transform: translateX(-100%);
+  animation: sz-shimmer var(--motion-shimmer-dur) ease-in-out infinite;
+}
+@keyframes sz-shimmer {
+  to { transform: translateX(200%); }
+}
+
+/* Summary tile placeholders: white with 1px border, ~96px high */
+.sk-summary {
+  background: #fff !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--ds-radius) !important;
+  height: 96px !important;
+  min-height: 96px !important;
+}
+
+/* Filter placeholder: white */
+.sk-filter {
+  background: #fff !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--ds-radius) !important;
+}
+
+/* Parcel card placeholder: white with hairline border */
+.sk-card {
+  background: #fff !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--ds-radius) !important;
+}
+
+/* Stat tile placeholders */
+.sk-stat {
+  background: #fff !important;
+  border: 1px solid var(--ds-border) !important;
+  border-radius: var(--ds-radius) !important;
+  height: 96px !important;
+  min-height: 96px !important;
+}
+
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation: none !important;
     transition: none !important;
   }
+  /* Count-up helper must set final text immediately when reduced motion */
+  .sz-countup-visual { display: none !important; }
+  .sz-countup-final { display: inline !important; }
+  /* Skeleton shows immediately */
+  #masterlistSkeleton:not(.d-none),
+  #isfSkeleton:not(.d-none) {
+    animation: none !important;
+    opacity: 1;
+  }
+  .sk::after { animation: none !important; }
+  /* No fade-in on first load */
+  .sz-first-load-target {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  /* No toast slide-in */
+  .sz-toast,
+  .toast {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+  /* No collapse animation */
+  .collapsing { transition: none !important; }
+  .batch-toggle .chevron { transition: none !important; }
 }
 
 /* =========================================================

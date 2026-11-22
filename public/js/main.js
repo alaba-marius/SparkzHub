@@ -778,12 +778,72 @@ const Sparkz = (() => {
 
     return {
       start() { timer = setTimeout(reveal, 150); },
-      ready() { settled = true; clear(); onReady(); },
-      fail() { settled = true; clear(); onError(); },
+      ready() { if (settled) return; settled = true; clear(); onReady(); },
+      fail() { if (settled) return; settled = true; clear(); onError(); },
+      /* Settle without callbacks - for paths that handle UI themselves (e.g. no-sheets) */
+      settle() { settled = true; clear(); },
     };
   }
 
   document.addEventListener('DOMContentLoaded', renderShell);
+
+  /* ---------- Count-up helper ---------- */
+  /* Animates a number from 0 to target in ~750ms ease-out.
+     Call AFTER content is revealed (d-none removed). Reads final text
+     from the element at call time. Keeps prefix/suffix/decimals exactly.
+     Non-numeric, "—", or 0 values are not animated.
+     Accessibility: final value in aria-label on visual layer; screen
+     readers get final text at once. */
+  function countUp(el) {
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    const text = (el.textContent || '').trim();
+    if (!text || text === '—') return;
+
+    /* Parse number from formatted string (₱2,900.00 -> 2900, "3 parcels" -> 3) */
+    const numMatch = text.match(/([\d,]+\.?\d*)/);
+    if (!numMatch) return;
+    const target = parseFloat(numMatch[1].replace(/,/g, ''));
+    if (!isFinite(target) || target === 0) return;
+
+    /* Build visual layer with aria-hidden */
+    const visual = document.createElement('span');
+    visual.className = 'sz-countup-visual';
+    visual.setAttribute('aria-hidden', 'true');
+    visual.textContent = text; /* start with final text, will be overwritten */
+
+    const final = document.createElement('span');
+    final.className = 'sz-countup-final';
+    final.textContent = text;
+    final.setAttribute('aria-label', text);
+
+    el.textContent = '';
+    el.appendChild(visual);
+    el.appendChild(final);
+
+    const duration = 750;
+    const ease = t => 1 - Math.pow(1 - t, 3); /* cubic ease-out */
+    const start = performance.now();
+
+    function tick(now) {
+      const p = Math.min(1, (now - start) / duration);
+      const eased = ease(p);
+      const current = Math.round(target * eased);
+      /* Reconstruct with same prefix/suffix pattern */
+      visual.textContent = text.replace(/[\d,]+\.?\d*/, current.toLocaleString('en-PH', {
+        minimumFractionDigits: text.includes('.') ? 2 : 0,
+        maximumFractionDigits: text.includes('.') ? 2 : 0,
+        useGrouping: true,
+      }));
+      if (p < 1) requestAnimationFrame(tick);
+      else {
+        /* Replace with plain final text - no leftover spans for a11y */
+        el.textContent = text;
+      }
+    }
+    requestAnimationFrame(tick);
+  }
 
   return {
     formatPeso,
@@ -801,6 +861,7 @@ const Sparkz = (() => {
     ProductEditor,
     memberPillHtml,
     memberTextColor,
+    countUp,
   };
 })();
 

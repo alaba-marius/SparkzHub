@@ -79,17 +79,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const SKELETON = `
     <div class="row g-3 mb-4">
-      <div class="col-12 col-md-6 col-lg-3"><div class="sk" style="height:150px;"></div></div>
-      <div class="col-12 col-md-6 col-lg-3"><div class="sk" style="height:150px;"></div></div>
-      <div class="col-12 col-md-6 col-lg-3"><div class="sk" style="height:150px;"></div></div>
-      <div class="col-12 col-md-6 col-lg-3"><div class="sk" style="height:150px;"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-summary"></div></div>
     </div>
-    <section class="card-soft filter-bar mb-4" style="min-height:160px;">
+    <section class="card-soft filter-bar mb-4 sk-filter" style="min-height:160px;">
       <div class="sk" style="height:40px;width:60%;"></div>
       <div class="sk" style="height:40px;width:100%;margin-top:0.5rem;"></div>
       <div class="sk" style="height:40px;width:100%;margin-top:0.5rem;"></div>
     </section>
-    <div class="sk-card" style="min-height:260px;margin-bottom:1rem;">
+    <div class="sk-card sk-card" style="min-height:260px;margin-bottom:1rem;">
       <div class="sk-header" style="display:flex;align-items:center;gap:0.5rem;padding:0.75rem 1rem;">
         <div class="sk" style="width:24px;height:24px;"></div>
         <div class="sk" style="width:44px;height:44px;border-radius:8px;"></div>
@@ -127,7 +127,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         </div>
       </div>
     </div>
-    <div class="sk-card" style="min-height:80px;">
+    <div class="sk-card sk-card" style="min-height:80px;">
       <div class="sk-header" style="display:flex;align-items:center;gap:0.5rem;padding:0.75rem 1rem;">
         <div class="sk" style="width:24px;height:24px;"></div>
         <div class="sk" style="width:44px;height:44px;border-radius:8px;"></div>
@@ -185,7 +185,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     skel.fail();
   }
 
+  /* Remove first-load class after ~1.3s so the fade-in plays once. */
+  setTimeout(() => document.documentElement.classList.remove('sz-first-load'), 1300);
+
   const collapsed = new Set();
+  let firstRender = true;
   /* Remembered only for this page visit: defaults off, never persisted. */
   let showArchived = false;
 
@@ -381,7 +385,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       </article>`;
   }
 
-  function batchCard(code, entries, allInBatch) {
+  function batchCard(code, entries, allInBatch, isFirstCard = false) {
     const active = allInBatch.filter((e) => e.paymentStatus !== 'Cancelled');
     const paid = allInBatch.filter((e) => e.paymentStatus === 'Paid').length;
     const pending = allInBatch.filter((e) => e.paymentStatus === 'Pending').length;
@@ -412,8 +416,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         </div>`
       : `<div class="batch-empty">No buyers in this parcel yet. <a href="add-orders.html?batch=${encodeURIComponent(code)}">Add the first order</a>.</div>`;
 
+    const firstCardClass = (isFirstCard && firstRender) ? ' sz-first-load-card' : '';
     return `
-      <section class="card-soft batch-card${archived ? ' is-archived' : ''}" data-code="${escapeHtml(code)}" aria-label="Order Code ${escapeHtml(code)}">
+      <section class="card-soft batch-card${archived ? ' is-archived' : ''}${firstCardClass}" data-code="${escapeHtml(code)}" aria-label="Order Code ${escapeHtml(code)}">
         <div class="batch-header">
           <button class="batch-toggle" type="button" data-bs-toggle="collapse" data-bs-target="#${collapseId}"
             aria-expanded="${isOpen}" aria-controls="${collapseId}" data-code="${escapeHtml(code)}">
@@ -472,6 +477,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     const visibleEntries = entries.filter((e) => showArchived || !SparkzStore.isArchived(e.orderCode));
     renderSummary(visibleEntries);
 
+    /* Count-up on summary tiles: only on first render after content is visible. */
+    if (firstRender) {
+      [el.paidAmount, el.unpaidAmount, el.readyCount, el.nextDopValue].forEach((tile) => {
+        if (tile && tile.textContent.trim() !== '—') Sparkz.countUp(tile);
+      });
+    }
+
     const searchText = el.search.value.trim().toLowerCase().replace(/^@/, '');
     descMatchedCodes = new Set(
       batches.filter((b) => b.description && b.description.toLowerCase().includes(searchText)).map((b) => b.code),
@@ -487,13 +499,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     const sections = groupSections(batches, groupOrder);
 
     const cards = [];
+    let firstCardDone = false;
     sections.forEach(({ group, batches: groupBatches }) => {
       let groupCards = '';
       groupBatches.forEach((batch) => {
         const all = visibleEntries.filter((e) => e.orderCode === batch.code);
         const shown = filtered.filter((e) => e.orderCode === batch.code);
         if (active && !shown.length) return;
-        groupCards += batchCard(batch.code, shown, all);
+        groupCards += batchCard(batch.code, shown, all, !firstCardDone);
+        firstCardDone = true;
       });
       if (!groupCards) return;
       const archiveCount = groupBatches.filter((b) => !b.archivedAt).length;
@@ -504,6 +518,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     el.list.innerHTML = cards.join('');
     updateArchivedCount();
+
+    /* After first render, disable further first-load animations. */
+    if (firstRender) firstRender = false;
 
     const totallyEmpty = entries.length === 0;
     let emptyHtml;

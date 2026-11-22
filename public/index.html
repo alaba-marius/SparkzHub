@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="sz-first-load">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -34,7 +34,7 @@
         <div id="masterlistContent" aria-busy="true" class="d-none">
           <section class="row g-3 mb-4" aria-label="Payment summary">
             <div class="col-12 col-md-6 col-lg-3">
-              <div class="card-soft summary-card" style="--accent:#7DBF8E;">
+              <div class="card-soft summary-card sz-first-load-target" style="--accent:#7DBF8E;">
                 <div class="summary-body">
                   <p class="summary-label">Paid</p>
                   <p class="summary-value" id="paidAmount">₱0.00</p>
@@ -43,7 +43,7 @@
               </div>
             </div>
             <div class="col-12 col-md-6 col-lg-3">
-              <div class="card-soft summary-card" style="--accent:#FFC72C;">
+              <div class="card-soft summary-card sz-first-load-target" style="--accent:#FFC72C;">
                 <div class="summary-body">
                   <p class="summary-label">Still unpaid</p>
                   <p class="summary-value" id="unpaidAmount">₱0.00</p>
@@ -52,7 +52,7 @@
               </div>
             </div>
             <div class="col-12 col-md-6 col-lg-3">
-              <div class="card-soft summary-card" style="--accent:#8DDAFF;">
+              <div class="card-soft summary-card sz-first-load-target" style="--accent:#8DDAFF;">
                 <div class="summary-body">
                   <p class="summary-label">Ready to ship</p>
                   <p class="summary-value" id="readyCount">0 parcels</p>
@@ -61,7 +61,7 @@
               </div>
             </div>
             <div class="col-12 col-md-6 col-lg-3">
-              <div class="card-soft summary-card" id="cardNextDop" style="--accent:#FF428A;">
+              <div class="card-soft summary-card sz-first-load-target" id="cardNextDop" style="--accent:#FF428A;">
                 <div class="summary-body">
                   <p class="summary-label">Next DoP</p>
                   <p class="summary-value" id="nextDopValue">—</p>
@@ -71,7 +71,7 @@
             </div>
           </section>
 
-          <section class="card-soft filter-bar mb-4" aria-label="Search and filters">
+          <section class="card-soft filter-bar mb-4 sz-first-load-filter" aria-label="Search and filters">
             <div class="row g-2 align-items-center">
               <div class="col-12 col-lg-4">
                 <label class="visually-hidden" for="searchInput">Search</label>

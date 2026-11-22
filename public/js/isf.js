@@ -33,6 +33,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const tableWrap = document.getElementById('isfTableWrap');
   const tableEl = document.getElementById('isfTable');
   const emptySheet = document.getElementById('isfEmptySheet');
+  const errorEl = document.getElementById('isfError');
+  const retryBtn = document.getElementById('isfRetry');
 
   const modalEl = document.getElementById('isfSheetModal');
   const modal = new bootstrap.Modal(modalEl);
@@ -104,6 +106,78 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   await loadPhotos();
+
+  /* ---------- Skeleton (first load only) ---------- */
+  const ISF_SKELETON = `
+    <div class="row g-3 mb-4">
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-stat"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-stat"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-stat"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-stat"></div></div>
+      <div class="col-12 col-md-6 col-lg-3"><div class="sk sk-stat"></div></div>
+    </div>
+    <div class="sk-card" style="min-height:120px;margin-bottom:1rem;">
+      <div class="sk" style="height:24px;width:40%;margin:1rem auto;"></div>
+      <div class="sk" style="height:16px;width:60%;margin:0 auto 1rem;"></div>
+    </div>
+    <div class="sk-card" style="min-height:200px;margin-bottom:1rem;">
+      <div class="sk" style="height:20px;width:80%;margin:1rem auto;"></div>
+      <div class="sk" style="height:20px;width:80%;margin:0.5rem auto;"></div>
+      <div class="sk" style="height:20px;width:80%;margin:0.5rem auto;"></div>
+      <div class="sk" style="height:20px;width:80%;margin:0.5rem auto;"></div>
+      <div class="sk" style="height:20px;width:80%;margin:0.5rem auto 1rem;"></div>
+    </div>
+    <div class="sk-card" style="min-height:180px;">
+      <div class="sk" style="height:24px;width:50%;margin:1rem auto;"></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1rem;padding:1rem;">
+        <div class="sk" style="aspect-ratio:4/3;"></div>
+        <div class="sk" style="aspect-ratio:4/3;"></div>
+        <div class="sk" style="aspect-ratio:4/3;"></div>
+        <div class="sk" style="aspect-ratio:4/3;"></div>
+      </div>
+    </div>
+  `;
+
+  const skeleton = document.getElementById('isfSkeleton');
+  const content = document.getElementById('isfSheetView');
+  let firstRender = true;
+
+  const skel = Sparkz.skeletonLoader({
+    container: skeleton,
+    skeleton: ISF_SKELETON,
+    onReady() {
+      content.classList.remove('d-none');
+      errorEl.classList.add('d-none');
+    },
+    onError() {
+      errorEl.classList.remove('d-none');
+    },
+  });
+  skel.start();
+
+  /* Retry handler for error state */
+  retryBtn.addEventListener('click', () => {
+    errorEl.classList.add('d-none');
+    const r = Sparkz.skeletonLoader({
+      container: skeleton,
+      skeleton: ISF_SKELETON,
+      onReady() {
+        content.classList.remove('d-none');
+        errorEl.classList.add('d-none');
+      },
+      onError() {
+        errorEl.classList.remove('d-none');
+      },
+    });
+    r.start();
+    SparkzStore.reload()
+      .then(() => {
+        const showedSheet = render();
+        if (showedSheet) r.ready();
+        else r.settle();
+      })
+      .catch(() => r.fail());
+  });
 
   function setTileBusy(code, busy) {
     if (busy) busyTiles.add(code); else busyTiles.delete(code);
@@ -291,6 +365,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   /* ---------- render ---------- */
+  /* Returns true if sheet view was shown, false if empty state (no sheets) */
 
   function render() {
     loadSheets();
@@ -305,12 +380,17 @@ document.addEventListener('DOMContentLoaded', async () => {
       newSheetBtn.classList.add('d-none');
       shareBtn.classList.add('d-none');
       document.getElementById('isfPhotosSection').innerHTML = '';
-      return;
+      if (firstRender) {
+        firstRender = false;
+        setTimeout(() => document.documentElement.classList.remove('sz-first-load'), 1300);
+        skel.settle();
+      }
+      return false;
     }
     activeId = keep;
     saveLast(activeId);
     emptyNoSheets.classList.add('d-none');
-    view.classList.remove('d-none');
+    // view.classList.remove('d-none'); // shown by skeleton onReady
     menuBtn.classList.remove('d-none');
     sheetSelect.classList.remove('d-none');
     newSheetBtn.classList.remove('d-none');
@@ -336,6 +416,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderPhotos(sheet);
     renderStats(viewData.totals);
     buyersCountEl.textContent = `${viewData.totals.buyerCount} buyer${viewData.totals.buyerCount === 1 ? '' : 's'}`;
+
+    return true;
 
     /* All-paid nudge: offer to archive the sheet's parcels, once per transition
        into the all-paid state (remembered in sessionStorage so it doesn't spam).
@@ -386,6 +468,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     const hasBuyers = viewData.rows.length > 0;
     tableEl.classList.toggle('d-none', !hasBuyers);
     emptySheet.classList.toggle('d-none', hasBuyers);
+
+    /* First-render: count-up stat tiles, remove first-load class, ready skeleton */
+    if (firstRender) {
+      firstRender = false;
+      /* Animate the 5 stat values */
+      Sparkz.countUp(document.getElementById('statBuyers'));
+      Sparkz.countUp(document.getElementById('statPCs'));
+      Sparkz.countUp(document.getElementById('statTotalIsf'));
+      Sparkz.countUp(document.getElementById('statCollectedIsf'));
+      Sparkz.countUp(document.getElementById('statOutstandingIsf'));
+      /* Remove first-load class after ~1.3s (allows stagger + fade to complete) */
+      setTimeout(() => document.documentElement.classList.remove('sz-first-load'), 1300);
+      skel.ready();
+    }
   }
 
   /* ---------- sheet actions ---------- */
@@ -1260,5 +1356,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     tfoot.innerHTML = tf;
   }
 
-  render();
+  /* Initial render with error handling */
+  try {
+    const showedSheet = render();
+    if (showedSheet) {
+      skel.ready();
+    } else {
+      skel.settle();
+    }
+  } catch (err) {
+    console.error(err);
+    skel.fail();
+  }
 });
